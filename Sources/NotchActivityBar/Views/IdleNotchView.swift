@@ -177,14 +177,29 @@ private struct LiveTranscriptTicker: View {
     private static let tailCharacterLimit = 220
     private static let tailID = "transcript-tail"
 
+    private var trimmedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var displayText: String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "Recording…" }
+        let trimmed = trimmedText
         guard trimmed.count > Self.tailCharacterLimit else { return trimmed }
         return String(trimmed.suffix(Self.tailCharacterLimit))
     }
 
     var body: some View {
+        // Before the first words land there is nothing to ticker, and a static
+        // "Recording…" made a live pill look frozen — the pulsing dots say the
+        // recogniser is listening rather than stuck.
+        if trimmedText.isEmpty {
+            PillListeningIndicator()
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ticker
+        }
+    }
+
+    private var ticker: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
@@ -194,6 +209,12 @@ private struct LiveTranscriptTicker: View {
                         .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
+                        // Recognised words land in bursts, and re-rendering the
+                        // string outright made them pop in. Cross-fading the
+                        // change lets the new tail arrive with the scroll that
+                        // brings it into view instead of ahead of it.
+                        .contentTransition(.opacity)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: displayText)
                     // Anchor to scroll to; scrolling to the text itself would
                     // align its leading edge and show the start, not the end.
                     Color.clear
@@ -225,6 +246,35 @@ private struct LiveTranscriptTicker: View {
                 endPoint: .trailing
             )
         )
+    }
+}
+
+/// The pill's counterpart to `TranscribingIndicatorView`: same pulsing dots,
+/// tuned for white-on-gradient rather than the panel's palette.
+private struct PillListeningIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isAnimating = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(.white)
+                    .frame(width: 4, height: 4)
+                    .opacity(isAnimating ? 1 : 0.25)
+                    .animation(
+                        reduceMotion ? nil : .easeInOut(duration: 0.6)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(index) * 0.15),
+                        value: isAnimating
+                    )
+            }
+            Text("Listening…")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+        }
+        .onAppear { isAnimating = true }
     }
 }
 

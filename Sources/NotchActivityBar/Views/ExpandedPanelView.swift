@@ -14,6 +14,7 @@ struct ExpandedPanelView: View {
 
     @State private var searchText = ""
     @State private var expandedScreenshotExtraction: ScreenshotItem?
+    @State private var contentOpacity: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -38,6 +39,25 @@ struct ExpandedPanelView: View {
             ])
             content
                 .frame(width: Theme.expandedWidth)
+                // The tab swap itself stays atomic (see `TabPillBarView`) so
+                // the measured height never passes through the union of two
+                // tabs. That leaves the new tab popping in fully formed while
+                // the window is still animating to its height — most visible
+                // on Meetings and Notes, the two tabs tall enough to actually
+                // resize the panel. Fading the incoming tab in covers that:
+                // opacity is the one thing that can animate here without
+                // feeding `onHeightChange`.
+                .opacity(contentOpacity)
+                .onChange(of: selectedTab) {
+                    guard !reduceMotion else { return }
+                    contentOpacity = 0
+                    // Hopping to the next runloop pass matters: mutating the
+                    // state twice inside one update coalesces into a single
+                    // value and nothing animates at all.
+                    Task { @MainActor in
+                        withAnimation(.easeOut(duration: 0.22)) { contentOpacity = 1 }
+                    }
+                }
         }
         .frame(width: Theme.expandedWidth)
         // Measure the stack's *natural* height here, before it is stretched to

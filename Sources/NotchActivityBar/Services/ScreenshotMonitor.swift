@@ -36,6 +36,13 @@ final class ScreenshotMonitor: NSObject {
             self, selector: #selector(handleScreenCapturePreferencesChanged),
             name: Notification.Name("com.apple.screencapture.updateLocation"), object: nil
         )
+        // The list only ever shows *today's* captures, so yesterday's have to
+        // be dropped when the day rolls over under a long-running app —
+        // otherwise the tab keeps showing (and counting) stale shots forever.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleDayChanged),
+            name: .NSCalendarDayChanged, object: nil
+        )
 
         query.start()
         requestProtectedFolderAccessIfNeeded()
@@ -90,6 +97,7 @@ final class ScreenshotMonitor: NSObject {
         let candidates: [(url: URL, date: Date)] = entries.compactMap { url in
             guard !known.contains(url), Self.isScreenCaptureFile(url) else { return nil }
             let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+            guard Self.isFromToday(date) else { return nil }
             return (url, date)
         }.sorted { $0.date > $1.date }
 
@@ -104,6 +112,21 @@ final class ScreenshotMonitor: NSObject {
                 onNewItem?(item)
             }
         }
+    }
+
+    @objc private func handleDayChanged(_ notification: Notification) {
+        Task { @MainActor in
+            self.items.removeAll { !Self.isFromToday($0.capturedAt) }
+        }
+    }
+
+    /// The Screenshots tab is a "what did I just capture" surface, not an
+    /// archive: Spotlight happily returns every screenshot ever taken, which
+    /// pinned the tab (and its count badge) to a constant `historyLimit`
+    /// entries of months-old files. Scoping to the current day is what the
+    /// empty state has always promised.
+    private static func isFromToday(_ date: Date) -> Bool {
+        Calendar.current.isDateInToday(date)
     }
 
     /// `screencapture` tags every file it writes with this xattr regardless of
@@ -208,6 +231,7 @@ final class ScreenshotMonitor: NSObject {
             else { return nil }
             let url = URL(fileURLWithPath: path)
             let date = result.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date ?? Date()
+            guard Self.isFromToday(date) else { return nil }
             return ScreenshotItem(id: url, url: url, appName: appName(for: url), capturedAt: date, thumbnail: nil)
         }
 

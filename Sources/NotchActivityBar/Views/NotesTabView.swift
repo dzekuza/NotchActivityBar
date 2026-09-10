@@ -73,9 +73,17 @@ struct NotesTabView: View {
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
 
             HStack(spacing: 6) {
-                Text("⌘⏎ to save")
+                appleNotesToggle
+                Spacer(minLength: 8)
+                // The Apple Notes failure shares this row rather than adding one
+                // of its own: anything that changes the tab's height would
+                // restart the panel's resize animation mid-flight.
+                Text(controller.appleNotesError ?? "⌘⏎ to save")
                     .font(.system(size: 10))
-                    .foregroundStyle(Theme.tertiaryText)
+                    .foregroundStyle(controller.appleNotesError == nil ? Theme.tertiaryText : Theme.danger)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(controller.appleNotesError ?? "")
                 Button("Add", action: commit)
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold))
@@ -87,6 +95,25 @@ struct NotesTabView: View {
             }
         }
         .padding(.horizontal, 20)
+    }
+
+    private var appleNotesToggle: some View {
+        Button(action: controller.toggleAppleNotesSync) {
+            HStack(spacing: 4) {
+                Image(systemName: controller.isAppleNotesSyncEnabled ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("Apple Notes")
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(controller.isAppleNotesSyncEnabled ? Theme.primaryText : Theme.tertiaryText)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Theme.inactiveTabBackground))
+        }
+        .buttonStyle(.plain)
+        .help("Also save new notes straight into Apple Notes")
+        .accessibilityLabel("Save new notes to Apple Notes")
+        .accessibilityAddTraits(controller.isAppleNotesSyncEnabled ? .isSelected : [])
     }
 
     private func commit() {

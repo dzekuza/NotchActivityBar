@@ -1,6 +1,10 @@
+import AppKit
 import CoreAudio
 import Foundation
 import Observation
+import os
+
+private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "NotchActivityBar", category: "CallDetect")
 
 /// Best-effort signal that a call/meeting is likely active: some *other*
 /// process (WhatsApp, a browser tab running Meet, Zoom, etc.) has an active
@@ -14,13 +18,42 @@ import Observation
 /// So the primary check walks CoreAudio's per-process object list and skips our
 /// own PID.
 ///
-/// This still can't say *why* another process wants the mic, so it can
-/// false-positive on any other app's mic use (dictation, Voice Memos, another
-/// recorder).
+/// Holding the mic open is not on its own a call, though — dictation, Voice
+/// Memos, a meeting app idling on its device-test screen and a menu-bar
+/// recorder all do it, and treating any of them as a meeting is what made the
+/// app look like it recorded "whenever it heard noise". So a capturing process
+/// only counts as a call when it is *also* playing audio back (a call has two
+/// ends; a recorder has one), or when it is one of the known call apps that
+/// may legitimately have its output silent.
 @MainActor
 @Observable
 final class CallActivityDetector {
     private(set) var isCallLikelyActive = false
+
+    /// Name of the app whose capture started the current detection, for logs
+    /// and for naming what the panel is recording.
+    private(set) var activeCallAppName: String?
+
+    /// Apps whose mic use is always a call, even with no audio coming back —
+    /// a participant who joined muted, or a call the user has silenced. Every
+    /// other app (browsers included) has to prove it with two-way audio.
+    private static let knownCallAppBundleIDs: Set<String> = [
+        "net.whatsapp.WhatsApp",
+        "com.whatsapp.WhatsApp",
+        "desktop.WhatsApp",
+        "us.zoom.xos",
+        "com.microsoft.teams",
+        "com.microsoft.teams2",
+        "com.apple.FaceTime",
+        "com.tinyspeck.slackmacgap",
+        "com.hnc.Discord",
+        "ru.keepcoder.Telegram",
+        "org.telegram.desktop",
+        "com.skype.skype",
+        "com.webex.meetingmanager",
+        "Cisco-Systems.Spark",
+        "com.google.Chrome.app.kjgfgldnnfoeklkmfkjfagphfepbbdan",
+    ]
 
     /// False when CoreAudio wouldn't give us the per-process list and we fell
     /// back to the device-level property. In that mode the signal includes our
@@ -73,17 +106,26 @@ final class CallActivityDetector {
     }
 
     private func sampleMicrophoneActivity() -> Bool {
-        if let othersCapturing = Self.isOtherProcessCapturingInput() {
+        if let call = Self.otherProcessOnACall() {
             usesProcessLevelDetection = true
-            return othersCapturing
+            if call.active, activeCallAppName != call.appName {
+                activeCallAppName = call.appName
+                log.notice("Call-like capture detected in \(call.appName ?? "an unidentified app", privacy: .public)")
+            } else if !call.active {
+                activeCallAppName = nil
+            }
+            return call.active
         }
         usesProcessLevelDetection = false
+        activeCallAppName = nil
         return Self.isDefaultInputRunningSomewhere()
     }
 
-    /// Whether any process *other than us* is running an input stream, or nil
-    /// if CoreAudio wouldn't answer (in which case the caller falls back).
-    private static func isOtherProcessCapturingInput() -> Bool? {
+    /// Whether any process *other than us* is on something that looks like a
+    /// call, or nil if CoreAudio wouldn't answer (in which case the caller
+    /// falls back to the device-level signal).
+    @MainActor
+    private static func otherProcessOnACall() -> (active: Bool, appName: String?)? {
         var listAddress = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyProcessObjectList,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -110,9 +152,19 @@ final class CallActivityDetector {
             // A process can disappear between the list snapshot and these
             // reads; a failed read just means "not this one".
             guard let pid = pid(of: processObject), pid != ownPID else { continue }
-            if isRunningInput(processObject) { return true }
+            guard isRunningInput(processObject) else { continue }
+
+            let app = NSRunningApplication(processIdentifier: pid)
+            let bundleID = app?.bundleIdentifier
+            let isTwoWayAudio = isRunningOutput(processObject)
+            let isKnownCallApp = bundleID.map(knownCallAppBundleIDs.contains) ?? false
+            guard isTwoWayAudio || isKnownCallApp else {
+                log.debug("Ignoring one-way mic use by \(bundleID ?? "pid \(pid)", privacy: .public)")
+                continue
+            }
+            return (true, app?.localizedName ?? bundleID)
         }
-        return false
+        return (false, nil)
     }
 
     private static func pid(of processObject: AudioObjectID) -> pid_t? {
@@ -132,6 +184,22 @@ final class CallActivityDetector {
     private static func isRunningInput(_ processObject: AudioObjectID) -> Bool {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioProcessPropertyIsRunningInput,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(processObject, &address) else { return false }
+
+        var isRunning: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(processObject, &address, 0, nil, &size, &isRunning) == noErr else { return false }
+        return isRunning != 0
+    }
+
+    /// Playback is what separates a call from a recorder: the other end's
+    /// audio has to come out somewhere.
+    private static func isRunningOutput(_ processObject: AudioObjectID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyIsRunningOutput,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
