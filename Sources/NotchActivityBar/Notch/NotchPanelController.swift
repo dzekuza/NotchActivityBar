@@ -11,83 +11,95 @@ final class NotchPanelController {
     let screenshotMonitor = ScreenshotMonitor()
     let privacyGuardController = PrivacyGuardController()
     let notesController = NotesController()
+    let imageCompressorController = ImageCompressorController()
     lazy var meetingRecorderController = MeetingRecorderController()
     let claudeSessionsController = ClaudeSessionsController()
 
-    private let idlePanel: NotchPanel
-    private let expandedPanel: NotchPanel
+    private let panel: NotchPanel
+    private let viewState = NotchViewState()
     private var collapseTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
-    private var idleHostingView: NSHostingView<IdleNotchHost>?
+    private var idleSleepTask: Task<Void, Never>?
     private nonisolated(unsafe) var globalMouseMonitor: Any?
     private nonisolated(unsafe) var localMouseMonitor: Any?
     private nonisolated(unsafe) var screenParametersObserver: Any?
     private var isClickThroughDisabled = false
     private var isHoveringExpandRegion = false
 
-    private var idleGeometry = NotchGeometry(width: Theme.idleWidth, height: Theme.idleHeight, hasPhysicalNotch: false)
-    private var idleCornerRadius: CGFloat = 14
-    private var currentToast: NotchToast?
-    private var isRecordingBannerActive = false
-    private var isLanguagePromptActive = false
     private(set) var isEnabled = false
-    private var lastExpandedHeight: CGFloat = Theme.idleHeight
-    private var suppressNextExpandedResizeAnimation = false
 
     private var reduceMotionEnabled: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     init(onCheckForUpdates: @escaping () -> Void) {
-        idlePanel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: Theme.idleWidth, height: Theme.idleHeight))
-        expandedPanel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: Theme.expandedWidth, height: Theme.idleHeight))
-
-        expandedPanel.contentView = NSHostingView(
-            rootView: ExpandedPanelHost(
-                clipboardMonitor: clipboardMonitor,
-                screenshotMonitor: screenshotMonitor,
-                privacyGuardController: privacyGuardController,
-                meetingRecorderController: meetingRecorderController,
-                notesController: notesController,
-                claudeSessionsController: claudeSessionsController,
-                onCheckForUpdates: { [weak self] in
-                    // The notch panels sit at `.statusBar` level (always on
-                    // top, even above normal windows) so Sparkle's update
-                    // window would otherwise render hidden behind them and
-                    // the app-modal session it runs blocks all other event
-                    // delivery — reading as a total freeze. Collapse the
-                    // panel and bring the app forward first so Sparkle's UI
-                    // can actually appear and receive input.
-                    self?.dismissExpandedPanel()
-                    NSApp.activate(ignoringOtherApps: true)
-                    onCheckForUpdates()
-                },
-                onHeightChange: { [weak self] in self?.resizeExpandedPanel(to: $0) }
-            )
+        panel = NotchPanel(
+            contentRect: NSRect(x: 0, y: 0, width: Theme.expandedWidth, height: Theme.expandedMaxHeight),
+            hasShadow: false
         )
 
-        positionIdlePanel()
+        let rootView = NotchRootView(
+            state: viewState,
+            clipboardMonitor: clipboardMonitor,
+            screenshotMonitor: screenshotMonitor,
+            privacyGuardController: privacyGuardController,
+            meetingRecorderController: meetingRecorderController,
+            notesController: notesController,
+            imageCompressorController: imageCompressorController,
+            claudeSessionsController: claudeSessionsController,
+            onCheckForUpdates: { [weak self] in
+                // The notch panel sits at `.statusBar` level (always on top),
+                // so Sparkle's update window would otherwise render behind it.
+                // Collapse the panel and bring the app forward first.
+                self?.dismissExpandedPanel()
+                NSApp.activate(ignoringOtherApps: true)
+                onCheckForUpdates()
+            },
+            onStopRecording: { [weak self] in self?.meetingRecorderController.toggleManually() },
+            onSelectLanguage: { [weak self] code in
+                guard let self else { return }
+                self.meetingRecorderController.changeLanguage(to: code)
+                self.setLanguagePromptActive(false)
+            },
+            onConfirmLanguage: { [weak self] in
+                guard let self else { return }
+                self.meetingRecorderController.confirmLanguage()
+                self.setLanguagePromptActive(false)
+            }
+        )
+        panel.contentView = NSHostingView(rootView: rootView)
+
+        positionPanel()
 
         clipboardMonitor.onNewItem = { [weak self] _ in self?.showToast(.clipboardCopied) }
         screenshotMonitor.onNewItem = { [weak self] _ in self?.showToast(.screenshotSaved) }
         meetingRecorderController.onRecordingStateChange = { [weak self] recording in
             guard let self else { return }
-            self.isRecordingBannerActive = recording
-            self.refreshIdlePanel(animated: true)
+            self.resetIdleSleepTimer()
+            self.viewState.isRecording = recording
+            self.viewState.liveTranscript = self.meetingRecorderController.activeTranscriber?.transcript ?? ""
         }
         meetingRecorderController.onLanguagePromptChange = { [weak self] active in
+            self?.resetIdleSleepTimer()
             self?.setLanguagePromptActive(active)
         }
         meetingRecorderController.onLiveTranscriptChange = { [weak self] in
-            guard let self, self.isRecordingBannerActive, !self.isLanguagePromptActive else { return }
-            // Rebuilds the hosting view's root with the new text. The frame is
-            // recomputed to the same values, so this never animates or resizes.
-            self.refreshIdlePanel(animated: false)
+            guard let self, self.viewState.isRecording, self.viewState.languagePrompt == nil else { return }
+            self.viewState.liveTranscript = self.meetingRecorderController.activeTranscriber?.transcript ?? ""
         }
     }
 
     private func setLanguagePromptActive(_ active: Bool) {
-        guard active != isLanguagePromptActive else { return }
-        isLanguagePromptActive = active
-        refreshIdlePanel(animated: true)
+        if active {
+            viewState.languagePrompt = LanguagePrompt(
+                languages: meetingRecorderController.languageOptions,
+                selectedCode: meetingRecorderController.selectedLanguageCode,
+                engineSupportsSelection: MeetingLanguageCatalog.isSupported(
+                    meetingRecorderController.selectedLanguageCode,
+                    by: meetingRecorderController.aiSettings.engine
+                )
+            )
+        } else {
+            viewState.languagePrompt = nil
+        }
     }
 
     func start() {
@@ -96,11 +108,12 @@ final class NotchPanelController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.positionIdlePanel() }
+            Task { @MainActor in self?.positionPanel() }
         }
 
         setEnabled(true)
         startMouseMonitor()
+        resetIdleSleepTimer()
     }
 
     deinit {
@@ -117,30 +130,31 @@ final class NotchPanelController {
             clipboardMonitor.start()
             screenshotMonitor.start()
             meetingRecorderController.start()
-            positionIdlePanel()
-            idlePanel.alphaValue = 0
-            idlePanel.orderFrontRegardless()
+            positionPanel()
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = reduceMotionEnabled ? 0 : 0.22
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                idlePanel.animator().alphaValue = 1
+                panel.animator().alphaValue = 1
             }
         } else {
             collapseTask?.cancel()
             toastTask?.cancel()
-            currentToast = nil
+            idleSleepTask?.cancel()
+            viewState.toast = nil
+            viewState.isExpanded = false
+            panel.hasShadow = false
             isHoveringExpandRegion = false
-            expandedPanel.alphaValue = 1
-            expandedPanel.orderOut(nil)
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = reduceMotionEnabled ? 0 : 0.18
                 context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-                idlePanel.animator().alphaValue = 0
+                panel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
                 Task { @MainActor in
                     guard let self else { return }
-                    self.idlePanel.orderOut(nil)
-                    self.idlePanel.alphaValue = 1
+                    self.panel.orderOut(nil)
+                    self.panel.alphaValue = 1
                 }
             })
             clipboardMonitor.stop()
@@ -153,27 +167,12 @@ final class NotchPanelController {
     }
 
     // MARK: - Hover & click-through gating
-    //
-    // The panels sit at `.statusBar` window level so they can render above the
-    // real menu bar / full-screen apps, and by default `ignoresMouseEvents` is
-    // `true` (set in `NotchPanel.init`) so they never intercept clicks meant
-    // for Control Center or other menu bar items. Because a panel that ignores
-    // mouse events never receives AppKit's mouseEntered/exited, SwiftUI's
-    // `onHover` can't be the source of truth for expand/collapse — it would
-    // only fire *after* this monitor has already re-enabled event delivery,
-    // one polled frame late, which is what caused the notch to visibly
-    // expand/collapse/expand on the first hover of a session. Instead this
-    // single poll loop is the only place that decides both click-through and
-    // expand/collapse, so there's exactly one source of truth per mouse move.
-    /// The mouse monitor is deliberately not allowed to collapse the panel
-    /// while a modal picker owns the cursor, so once the last hold drops the
-    /// panel would sit open forever with the cursor nowhere near it. Re-check
-    /// once here rather than waiting for a mouse-move that may never come.
+
     private func handleHoldRelease() {
         guard isEnabled else { return }
         let location = NSEvent.mouseLocation
-        let overExpanded = expandedPanel.isVisible && expandedPanel.frame.contains(location)
-        let overIdlePill = idlePanel.isVisible && idlePillFrame.contains(location)
+        let overExpanded = viewState.isExpanded && expandedVisibleFrame.contains(location)
+        let overIdlePill = idlePillFrame.contains(location)
         guard !(overExpanded || overIdlePill) else { return }
         isHoveringExpandRegion = false
         scheduleCollapse()
@@ -184,219 +183,167 @@ final class NotchPanelController {
             Task { @MainActor in self?.handleHoldRelease() }
         }
 
-        let handler: (NSEvent) -> Void = { [weak self] _ in
+        let handler: (NSEvent) -> Void = { [weak self] event in
             guard let self else { return }
-            Task { @MainActor in self.updateHoverState() }
+            let isDragging = event.type == .leftMouseDragged
+            Task { @MainActor in self.updateHoverState(isDragging: isDragging) }
         }
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: handler)
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { event in
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: handler)
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { event in
             handler(event)
             return event
         }
     }
 
-    private func updateHoverState() {
-        guard isEnabled else { return }
+    private func updateHoverState(isDragging: Bool = false) {
+        guard isEnabled, panel.isVisible else { return }
 
         let location = NSEvent.mouseLocation
-        let overIdle = idlePanel.isVisible && idlePanel.frame.contains(location)
-        let overExpanded = expandedPanel.isVisible && expandedPanel.frame.contains(location)
-        setClickThroughDisabled(overIdle || overExpanded)
+        let overIdlePill = idlePillFrame.contains(location)
+        let overAccessory = !viewState.isExpanded && (accessoryPillFrame?.contains(location) ?? false)
+        let overExpanded = viewState.isExpanded && expandedVisibleFrame.contains(location)
+
+        if overIdlePill || overExpanded {
+            resetIdleSleepTimer()
+        }
+        viewState.isHoveringIdle = overIdlePill && !viewState.isExpanded
+
+        setClickThroughDisabled(overIdlePill || overAccessory || overExpanded)
+
+        if (isDragging || NSEvent.pressedMouseButtons & 1 != 0),
+           overIdlePill,
+           isDraggingFiles() {
+            viewState.selectedTab = .compress
+        }
 
         // Only the idle pill itself (not the extended toast/recording banner
         // beneath it) should trigger expansion — otherwise the expanded panel
         // would cover the banner's Stop button and swallow its clicks.
-        let overIdlePill = idlePanel.isVisible && idlePillFrame.contains(location)
         let shouldExpand = overIdlePill || overExpanded
         guard shouldExpand != isHoveringExpandRegion else { return }
         isHoveringExpandRegion = shouldExpand
 
         if shouldExpand {
             collapseTask?.cancel()
-            guard !expandedPanel.isVisible else { return }
+            guard !viewState.isExpanded else { return }
             presentExpandedPanel()
         } else {
             scheduleCollapse()
         }
     }
 
-    private func presentExpandedPanel() {
-        // Position at the last known size before showing so the panel never
-        // flashes at its stale/default (0,0) frame while SwiftUI's height
-        // callback catches up asynchronously.
-        applyExpandedPanelFrame(height: lastExpandedHeight, animated: false)
-        expandedPanel.alphaValue = 0
-        expandedPanel.orderFrontRegardless()
-        suppressNextExpandedResizeAnimation = true
-        log.info("Expanded panel opened, height: \(self.lastExpandedHeight)")
+    private func isDraggingFiles() -> Bool {
+        let dragPasteboard = NSPasteboard(name: .drag)
+        return dragPasteboard.types?.contains(.fileURL) ?? false
+    }
 
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotionEnabled ? 0 : 0.2
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            expandedPanel.animator().alphaValue = 1
-        }
+    private func presentExpandedPanel() {
+        panel.hasShadow = true
+        viewState.isExpanded = true
+        log.info("Expanded panel opened.")
     }
 
     private var idlePillFrame: NSRect {
-        let frame = idlePanel.frame
+        let frame = panel.frame
+        let width = viewState.idleGeometry.width
+        let height = viewState.idleGeometry.height
         return NSRect(
-            x: frame.origin.x,
-            y: frame.maxY - idleGeometry.height,
-            width: frame.width,
-            height: idleGeometry.height
+            x: frame.midX - width / 2,
+            y: frame.maxY - height,
+            width: width,
+            height: height
+        )
+    }
+
+    private var accessoryPillFrame: NSRect? {
+        let frame = panel.frame
+        let topOffset = viewState.idleGeometry.height + Theme.toastGap
+        let width: CGFloat
+        let height: CGFloat
+
+        if viewState.toast != nil {
+            width = viewState.idleGeometry.width
+            height = Theme.toastPillHeight
+        } else if viewState.languagePrompt != nil {
+            width = Theme.languagePromptWidth
+            height = Theme.languagePillHeight
+        } else if viewState.isRecording {
+            width = Theme.recordingPillWidth
+            height = Theme.recordingPillHeight
+        } else if claudeSessionsController.ownedAgents.contains(where: { $0.pendingPermission != nil }) {
+            width = Theme.recordingPillWidth
+            height = Theme.languagePillHeight
+        } else {
+            return nil
+        }
+
+        return NSRect(
+            x: frame.midX - width / 2,
+            y: frame.maxY - topOffset - height,
+            width: width,
+            height: height
+        )
+    }
+
+    private var expandedVisibleFrame: NSRect {
+        let frame = panel.frame
+        let height = min(max(viewState.expandedContentHeight, viewState.idleGeometry.height), Theme.expandedMaxHeight)
+        return NSRect(
+            x: frame.midX - Theme.expandedWidth / 2,
+            y: frame.maxY - height,
+            width: Theme.expandedWidth,
+            height: height
         )
     }
 
     private func setClickThroughDisabled(_ disabled: Bool) {
         guard disabled != isClickThroughDisabled else { return }
         isClickThroughDisabled = disabled
-        idlePanel.ignoresMouseEvents = !disabled
-        expandedPanel.ignoresMouseEvents = !disabled
+        panel.ignoresMouseEvents = !disabled
     }
 
-    /// `NSScreen.main` (the screen containing the key window) is ambiguous for
-    /// this app: it runs as a windowless `.accessory` with only non-activating
-    /// panels, so there's no key window to anchor it. Prefer the display with
-    /// a physical notch — the only screen this UI actually makes sense on —
-    /// and fall back to `.main`/the first screen for notch-less setups.
     private var mainScreen: NSScreen? {
         NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
-    private func positionIdlePanel() {
+    private func positionPanel() {
         guard isEnabled, let screen = mainScreen else { return }
         let geometry = NotchGeometry.resolve(for: screen)
-        idleGeometry = geometry
-        idleCornerRadius = geometry.hasPhysicalNotch ? 14 : min(10, geometry.height / 2)
-        refreshIdlePanel(animated: false)
-    }
-
-    /// Recomputes the idle panel height from the current accessory state:
-    /// extended while a toast or the recording banner is showing.
-    private func refreshIdlePanel(animated: Bool) {
-        let extra: CGFloat
-        var width = idleGeometry.width
-        if currentToast != nil {
-            extra = Theme.toastGap + Theme.toastPillHeight
-        } else if isLanguagePromptActive {
-            extra = Theme.toastGap + Theme.languagePillHeight
-            // The prompt is wider than the notch, so the panel has to grow to
-            // hold it — the notch shape itself keeps its own width.
-            width = max(width, Theme.languagePromptWidth + 24)
-        } else if isRecordingBannerActive {
-            extra = Theme.toastGap + Theme.recordingPillHeight
-            // Same reason as the language prompt: the transcript ticker needs
-            // more room than the notch itself is wide.
-            width = max(width, Theme.recordingPillWidth + 24)
-        } else {
-            extra = 0
-        }
-        let height = idleGeometry.height + extra
-        applyIdlePanelState(width: width, height: height, toast: currentToast, animated: animated)
-    }
-
-    private func applyIdlePanelState(width: CGFloat, height: CGFloat, toast: NotchToast?, animated: Bool) {
-        guard let screen = mainScreen else { return }
-
-        let host = IdleNotchHost(
-            size: CGSize(width: width, height: height),
-            notchWidth: idleGeometry.width,
-            pillHeight: idleGeometry.height,
-            cornerRadius: idleCornerRadius,
-            toast: toast,
-            isRecording: isRecordingBannerActive,
-            liveTranscript: meetingRecorderController.activeTranscriber?.transcript ?? "",
-            onStopRecording: { [weak self] in self?.meetingRecorderController.toggleManually() },
-            languagePrompt: isLanguagePromptActive ? LanguagePrompt(
-                languages: meetingRecorderController.languageOptions,
-                selectedCode: meetingRecorderController.selectedLanguageCode,
-                engineSupportsSelection: MeetingLanguageCatalog.isSupported(
-                    meetingRecorderController.selectedLanguageCode,
-                    by: meetingRecorderController.aiSettings.engine
-                )
-            ) : nil,
-            onSelectLanguage: { [weak self] code in
-                guard let self else { return }
-                self.meetingRecorderController.changeLanguage(to: code)
-                self.setLanguagePromptActive(false)
-            },
-            onConfirmLanguage: { [weak self] in
-                guard let self else { return }
-                self.meetingRecorderController.confirmLanguage()
-                self.setLanguagePromptActive(false)
-            }
-        )
-        if let idleHostingView {
-            idleHostingView.rootView = host
-        } else {
-            let hostingView = NSHostingView(rootView: host)
-            idleHostingView = hostingView
-            idlePanel.contentView = hostingView
-        }
+        viewState.idleGeometry = geometry
+        viewState.idleCornerRadius = geometry.hasPhysicalNotch ? 14 : min(10, geometry.height / 2)
 
         let frame = NSRect(
-            x: screen.frame.midX - width / 2,
-            y: screen.frame.maxY - height,
-            width: width,
-            height: height
+            x: screen.frame.midX - Theme.expandedWidth / 2,
+            y: screen.frame.maxY - Theme.expandedMaxHeight,
+            width: Theme.expandedWidth,
+            height: Theme.expandedMaxHeight
         )
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = reduceMotionEnabled ? 0 : 0.28
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                idlePanel.animator().setFrame(frame, display: true)
-            }
-        } else {
-            idlePanel.setFrame(frame, display: true)
-        }
+        panel.setFrame(frame, display: true)
     }
 
     private func showToast(_ toast: NotchToast) {
-        guard isEnabled, !expandedPanel.isVisible else { return }
+        guard isEnabled, !viewState.isExpanded else { return }
 
+        resetIdleSleepTimer()
         toastTask?.cancel()
-        currentToast = toast
-        refreshIdlePanel(animated: true)
+        viewState.toast = toast
 
         toastTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theme.toastDuration))
             guard !Task.isCancelled, let self else { return }
-            self.currentToast = nil
-            // Falls back to the recording banner height if a recording is live.
-            self.refreshIdlePanel(animated: true)
+            self.viewState.toast = nil
         }
     }
 
-    private func resizeExpandedPanel(to height: CGFloat) {
-        let clampedHeight = min(max(height, Theme.idleHeight), Theme.expandedMaxHeight)
-        lastExpandedHeight = clampedHeight
-        // The frame shown on open is a guess (the last known height, which on
-        // the very first hover of a session is just the tiny idle height).
-        // SwiftUI reports the real content height a beat later — animating
-        // that correction reads as the panel visibly closing and reopening.
-        // Snap the first post-open resize instead; only later resizes (e.g.
-        // switching tabs while already open) should animate.
-        let shouldAnimate = expandedPanel.isVisible && !suppressNextExpandedResizeAnimation
-        suppressNextExpandedResizeAnimation = false
-        applyExpandedPanelFrame(height: clampedHeight, animated: shouldAnimate)
-    }
-
-    private func applyExpandedPanelFrame(height: CGFloat, animated: Bool) {
-        guard let screen = mainScreen else { return }
-        let frame = NSRect(
-            x: screen.frame.midX - Theme.expandedWidth / 2,
-            y: screen.frame.maxY - height,
-            width: Theme.expandedWidth,
-            height: height
-        )
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = reduceMotionEnabled ? 0 : 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                expandedPanel.animator().setFrame(frame, display: true)
+    private func resetIdleSleepTimer() {
+        viewState.isAsleep = false
+        idleSleepTask?.cancel()
+        idleSleepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(120))
+            guard !Task.isCancelled, let self else { return }
+            if !self.viewState.isExpanded && !self.viewState.isRecording {
+                self.viewState.isAsleep = true
             }
-        } else {
-            expandedPanel.setFrame(frame, display: true)
         }
     }
 
@@ -413,18 +360,9 @@ final class NotchPanelController {
     }
 
     private func dismissExpandedPanel() {
-        guard expandedPanel.isVisible else { return }
+        guard viewState.isExpanded else { return }
         log.info("Expanded panel closed.")
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = reduceMotionEnabled ? 0 : 0.16
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            expandedPanel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.expandedPanel.orderOut(nil)
-                self.expandedPanel.alphaValue = 1
-            }
-        })
+        viewState.isExpanded = false
+        panel.hasShadow = false
     }
 }

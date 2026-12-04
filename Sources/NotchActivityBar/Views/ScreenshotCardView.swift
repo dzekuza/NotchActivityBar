@@ -9,107 +9,64 @@ struct ScreenshotCardView: View {
 
     @State private var isHovering = false
     @State private var didCopy = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                Theme.cardBackground
-                if let thumbnail = item.thumbnail {
-                    Image(nsImage: thumbnail)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    ProgressView().controlSize(.small)
+        ActivityCardShell(
+            isHovering: isHovering,
+            deleteLabel: "Delete screenshot",
+            onTap: { NSWorkspace.shared.open(item.url) },
+            onDelete: onDelete,
+            onHoverChange: { isHovering = $0 },
+            artwork: {
+                ZStack {
+                    Theme.cardBackground
+                    if let thumbnail = item.thumbnail {
+                        Image(nsImage: thumbnail)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
                 }
-            }
-            .frame(width: Theme.cardWidth, height: Theme.cardImageHeight)
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: Theme.cardCornerRadius,
-                    topTrailingRadius: Theme.cardCornerRadius,
-                    style: .continuous
+            },
+            footer: {
+                HStack(spacing: 6) {
+                    Image(systemName: "camera.viewfinder")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(item.appName)
+                        .font(Theme.Typography.cardTitle)
+                        .foregroundStyle(Theme.primaryText.opacity(0.85))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(item.relativeTime)
+                        .font(Theme.Typography.cardMeta)
+                        .foregroundStyle(Theme.tertiaryText)
+                }
+            },
+            topLeadingOverlay: {
+                if isHovering || extractionState != nil {
+                    OverlayChipButton(
+                        systemImage: "text.viewfinder",
+                        accessibilityLabel: "Extract text and links",
+                        helpText: "Extract text and links",
+                        isLoading: extractionState == .loading,
+                        action: onExtractText
+                    )
+                    .transition(.opacity)
+                }
+            },
+            topTrailingExtras: {
+                OverlayChipButton(
+                    systemImage: didCopy ? "checkmark" : "doc.on.doc",
+                    accessibilityLabel: "Copy screenshot",
+                    helpText: "Copy screenshot",
+                    action: copyImage
                 )
-            )
-
-            HStack(spacing: 6) {
-                Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                Text(item.appName)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.primaryText.opacity(0.85))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(item.relativeTime)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(width: Theme.cardWidth, alignment: .leading)
-        }
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
-                .strokeBorder(isHovering ? Theme.cardBorderHover : Theme.cardBorderDefault, lineWidth: 1)
-        }
-        .overlay(alignment: .topTrailing) {
-            if isHovering {
-                HStack(spacing: 4) {
-                    Button(action: copyImage) {
-                        Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 18, height: 18)
-                            .background(Circle().fill(Theme.overlayChipBackground))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Copy screenshot")
-                    .accessibilityLabel("Copy screenshot")
-
-                    Button(action: onDelete) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 18, height: 18)
-                            .background(Circle().fill(Theme.overlayChipBackground))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Delete screenshot")
-                }
-                .padding(6)
-                .transition(.opacity)
-            }
-        }
-        .overlay(alignment: .topLeading) {
-            if isHovering || extractionState != nil {
-                Button(action: onExtractText) {
-                    Group {
-                        if extractionState == .loading {
-                            ProgressView()
-                                .controlSize(.mini)
-                        } else {
-                            Image(systemName: "text.viewfinder")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                    }
-                    .foregroundStyle(.white)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(Theme.overlayChipBackground))
-                }
-                .buttonStyle(.plain)
-                .padding(6)
-                .transition(.opacity)
-                .help("Extract text and links")
-                .accessibilityLabel("Extract text and links")
-            }
-        }
-        .scaleEffect(isHovering ? 1.02 : 1.0)
-        .animation(.easeOut(duration: 0.12), value: isHovering)
-        .onHover { isHovering = $0 }
-        .contentShape(Rectangle())
-        .onTapGesture { NSWorkspace.shared.open(item.url) }
-        .animation(.easeOut(duration: 0.12), value: didCopy)
+        )
+        .animation(Theme.Motion.springInteractive(reduceMotion: reduceMotion), value: didCopy)
         .draggable(item.url) {
             if let thumbnail = item.thumbnail {
                 Image(nsImage: thumbnail)

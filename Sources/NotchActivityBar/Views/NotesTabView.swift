@@ -3,9 +3,10 @@ import SwiftUI
 struct NotesTabView: View {
     let controller: NotesController
     var searchText: String = ""
+    let onExpandNote: (NoteItem) -> Void
+    let onDeleteNote: (NoteItem) -> Void
 
     @State private var draft = ""
-    @State private var expandedNote: NoteItem?
     @FocusState private var isInputFocused: Bool
 
     private var filteredNotes: [NoteItem] {
@@ -13,71 +14,54 @@ struct NotesTabView: View {
         return controller.notes.filter { $0.text.localizedCaseInsensitiveContains(searchText) }
     }
 
+    private var canCommit: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             inputRow
-            NoteCardScrollView(notes: filteredNotes, isSearching: !searchText.isEmpty) { note in
-                controller.delete(note)
-                if expandedNote?.id == note.id { expandedNote = nil }
-            } onExpand: { note in
-                expandedNote = note
+            HorizontalCardShelf(
+                items: filteredNotes,
+                emptySystemImage: !searchText.isEmpty ? "magnifyingglass" : "note.text",
+                emptyTitle: !searchText.isEmpty ? "No matches" : "No notes yet",
+                emptySubtitle: !searchText.isEmpty ? "Try a different search" : "Jot something down above to save it here"
+            ) { note in
+                NoteCardView(
+                    note: note,
+                    onDelete: { onDeleteNote(note) },
+                    onExpand: { onExpandNote(note) }
+                )
             }
         }
         .padding(.bottom, 16)
-        .overlay {
-            if let note = expandedNote {
-                NoteDetailOverlay(
-                    note: note,
-                    onDelete: {
-                        controller.delete(note)
-                        expandedNote = nil
-                    },
-                    onClose: { expandedNote = nil },
-                    onSave: { newText in
-                        controller.update(note, text: newText)
-                        expandedNote?.text = newText
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
-            }
-        }
-        .animation(.snappy(duration: 0.2), value: expandedNote)
     }
 
     private var inputRow: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            ZStack(alignment: .topLeading) {
-                if draft.isEmpty {
-                    Text("Quick note…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.tertiaryText)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 15)
-                        .allowsHitTesting(false)
+            TextField("Quick note…", text: $draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.primaryText)
+                .lineLimit(3...4)
+                .focused($isInputFocused)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(minHeight: 64, alignment: .topLeading)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous)
+                        .strokeBorder(isInputFocused ? Theme.cardBorderHover : Theme.cardBorderDefault, lineWidth: 1)
                 }
-
-                TextEditor(text: $draft)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.primaryText)
-                    .scrollContentBackground(.hidden)
-                    .focused($isInputFocused)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.contains(.command) else { return .ignored }
-                        commit()
-                        return .handled
-                    }
-            }
-            .frame(height: 64)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.contains(.command) else { return .ignored }
+                    commit()
+                    return .handled
+                }
 
             HStack(spacing: 6) {
                 appleNotesToggle
                 Spacer(minLength: 8)
-                // The Apple Notes failure shares this row rather than adding one
-                // of its own: anything that changes the tab's height would
-                // restart the panel's resize animation mid-flight.
                 Text(controller.appleNotesError ?? "⌘⏎ to save")
                     .font(.system(size: 10))
                     .foregroundStyle(controller.appleNotesError == nil ? Theme.tertiaryText : Theme.danger)
@@ -85,13 +69,13 @@ struct NotesTabView: View {
                     .truncationMode(.tail)
                     .help(controller.appleNotesError ?? "")
                 Button("Add", action: commit)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.tertiaryText : Theme.primaryText)
+                    .buttonStyle(PillButtonStyle())
+                    .font(Theme.Typography.pillLabel)
+                    .foregroundStyle(canCommit ? Theme.primaryText : Theme.tertiaryText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(Theme.inactiveTabBackground))
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!canCommit)
             }
         }
         .padding(.horizontal, 20)
@@ -110,14 +94,14 @@ struct NotesTabView: View {
             .padding(.vertical, 4)
             .background(Capsule().fill(Theme.inactiveTabBackground))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PillButtonStyle())
         .help("Also save new notes straight into Apple Notes")
         .accessibilityLabel("Save new notes to Apple Notes")
         .accessibilityAddTraits(controller.isAppleNotesSyncEnabled ? .isSelected : [])
     }
 
     private func commit() {
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard canCommit else { return }
         controller.add(draft)
         draft = ""
         isInputFocused = true

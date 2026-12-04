@@ -11,124 +11,83 @@ struct NoteDetailOverlay: View {
     @State private var isEditing: Bool
     @State private var editedText: String
     @FocusState private var isEditorFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(note: NoteItem, onDelete: @escaping () -> Void, onClose: @escaping () -> Void, onSave: @escaping (String) -> Void) {
         self.note = note
         self.onDelete = onDelete
         self.onClose = onClose
         self.onSave = onSave
-        // Opening a single note goes straight into editing — there's no
-        // separate "view" step, the note's text just starts out selected
-        // for typing.
         _isEditing = State(initialValue: true)
         _editedText = State(initialValue: note.text)
     }
 
     var body: some View {
-        ZStack {
-            Theme.modalScrim
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onClose)
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "note.text")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText)
-                    Text(note.relativeTime)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.tertiaryText)
-                    Spacer()
-                    if showCopiedConfirmation {
-                        Text("Copied")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Theme.secondaryText)
-                            .transition(.opacity)
-                    }
-                    if isEditing {
-                        Button("Cancel") { isEditing = false }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Theme.secondaryText)
-                        Button("Save", action: save)
-                            .buttonStyle(.plain)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.tertiaryText : Theme.primaryText)
-                            .disabled(editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    } else {
-                        Button(action: beginEditing) {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.primaryText)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Theme.overlayButtonBackground))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Edit note")
-                        Button(action: copyToClipboard) {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.primaryText)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Theme.overlayButtonBackground))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Copy note")
-                        Button(action: onDelete) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.danger)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Theme.overlayButtonBackground))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Delete note")
-                        Button(action: onClose) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.primaryText)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Theme.overlayButtonBackground))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Close")
-                    }
+        PanelModalContainer(onClose: onClose) {
+            Image(systemName: "note.text")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+            Text(note.relativeTime)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Theme.tertiaryText)
+        } headerTrailing: {
+            if showCopiedConfirmation {
+                Text("Copied")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .transition(.opacity)
+            }
+            if isEditing {
+                Button("Cancel") { isEditing = false }
+                    .buttonStyle(PillButtonStyle())
+                    .font(Theme.Typography.pillLabel)
+                    .foregroundStyle(Theme.secondaryText)
+                Button("Save", action: save)
+                    .buttonStyle(PillButtonStyle())
+                    .font(Theme.Typography.pillLabel)
+                    .foregroundStyle(editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.tertiaryText : Theme.primaryText)
+                    .disabled(editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                ModalHeaderIconButton(systemImage: "pencil", accessibilityLabel: "Edit note", action: beginEditing)
+                ModalHeaderIconButton(systemImage: "doc.on.doc", accessibilityLabel: "Copy note", action: copyToClipboard)
+                ModalHeaderIconButton(systemImage: "trash", tint: Theme.danger, accessibilityLabel: "Delete note", action: onDelete)
+                ModalHeaderIconButton(systemImage: "xmark", accessibilityLabel: "Close", action: onClose)
+            }
+        } content: {
+            if isEditing {
+                ScrollView {
+                    TextField("Note…", text: $editedText, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(Theme.Typography.modalBody)
+                        .foregroundStyle(Theme.primaryText)
+                        .focused($isEditorFocused)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
+                .scrollIndicators(.hidden)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous)
+                        .strokeBorder(isEditorFocused ? Theme.cardBorderHover : Theme.cardBorderDefault, lineWidth: 1)
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-
-                if isEditing {
-                    TextEditor(text: $editedText)
-                        .font(.system(size: 13, weight: .medium))
+                .padding(.bottom, 16)
+                .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
+                .onAppear { isEditorFocused = true }
+            } else {
+                ScrollView {
+                    Text(note.text)
+                        .font(Theme.Typography.modalBody)
                         .foregroundStyle(Theme.primaryText)
-                        .scrollContentBackground(.hidden)
-                        .focused($isEditorFocused)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 12)
-                        .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
-                        .onAppear { isEditorFocused = true }
-                } else {
-                    ScrollView {
-                        Text(note.text)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Theme.primaryText)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 16)
-                    }
-                    .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
                 }
-            }
-            .frame(width: Theme.expandedWidth - 120)
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
-                    .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
+                .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
             }
         }
-        .animation(.easeOut(duration: 0.15), value: showCopiedConfirmation)
+        .animation(Theme.Motion.springInteractive(reduceMotion: reduceMotion), value: showCopiedConfirmation)
     }
 
     private func beginEditing() {

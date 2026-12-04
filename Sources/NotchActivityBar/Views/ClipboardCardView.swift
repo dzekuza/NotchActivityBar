@@ -7,69 +7,42 @@ struct ClipboardCardView: View {
 
     @State private var isHovering = false
     @State private var justCopied = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            contentArea
-                .frame(width: Theme.cardWidth, height: Theme.cardImageHeight)
-                .clipShape(
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: Theme.cardCornerRadius,
-                        topTrailingRadius: Theme.cardCornerRadius,
-                        style: .continuous
-                    )
-                )
+        ActivityCardShell(
+            isHovering: isHovering,
+            deleteLabel: "Delete clipboard item",
+            onTap: copy,
+            onDelete: onDelete,
+            onHoverChange: { isHovering = $0 },
+            artwork: { contentArea },
+            footer: { footerArea }
+        )
+    }
 
-            HStack(spacing: 6) {
-                Image(systemName: item.iconSystemName)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                Text(metaLabel)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.primaryText.opacity(0.85))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if justCopied {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Theme.amber)
-                        .transition(.scale(scale: 0.5).combined(with: .opacity))
-                } else {
-                    Text(item.relativeTime)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(Theme.tertiaryText)
-                        .transition(.opacity)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(width: Theme.cardWidth, alignment: .leading)
-        }
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
-                .strokeBorder(isHovering ? Theme.cardBorderHover : Theme.cardBorderDefault, lineWidth: 1)
-        }
-        .overlay(alignment: .topTrailing) {
-            if isHovering {
-                Button(action: onDelete) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(Theme.overlayChipBackground))
-                }
-                .buttonStyle(.plain)
-                .padding(6)
-                .transition(.opacity)
-                .accessibilityLabel("Delete clipboard item")
+    private var footerArea: some View {
+        HStack(spacing: 6) {
+            Image(systemName: item.iconSystemName)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+            Text(metaLabel)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(Theme.primaryText.opacity(0.85))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if justCopied {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.amber)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
+            } else {
+                Text(item.relativeTime)
+                    .font(Theme.Typography.cardMeta)
+                    .foregroundStyle(Theme.tertiaryText)
+                    .transition(.opacity)
             }
         }
-        .scaleEffect(isHovering ? 1.02 : 1.0)
-        .animation(.easeOut(duration: 0.12), value: isHovering)
-        .onHover { isHovering = $0 }
-        .contentShape(Rectangle())
-        .onTapGesture { copy() }
     }
 
     @ViewBuilder
@@ -79,7 +52,7 @@ struct ClipboardCardView: View {
             (item.swatchColor ?? Theme.cardBackground)
                 .overlay(alignment: .topLeading) {
                     Text(item.title)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(Theme.Typography.cardBody)
                         .foregroundStyle(.white)
                         .padding(10)
                 }
@@ -100,7 +73,7 @@ struct ClipboardCardView: View {
             Theme.cardBackground
                 .overlay(alignment: .topLeading) {
                     Text(item.title)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(Theme.Typography.cardBody)
                         .foregroundStyle(Theme.primaryText)
                         .lineLimit(5)
                         .padding(10)
@@ -174,10 +147,10 @@ struct ClipboardCardView: View {
 
     private func copy() {
         onCopy()
-        withAnimation(.easeOut(duration: 0.15)) { justCopied = true }
+        withAnimation(Theme.Motion.springInteractive(reduceMotion: reduceMotion)) { justCopied = true }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
-            withAnimation(.easeOut(duration: 0.15)) { justCopied = false }
+            withAnimation(Theme.Motion.springInteractive(reduceMotion: reduceMotion)) { justCopied = false }
         }
     }
 }

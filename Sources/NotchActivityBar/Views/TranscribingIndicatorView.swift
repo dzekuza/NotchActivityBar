@@ -3,6 +3,7 @@ import SwiftUI
 /// Three dots that pulse in sequence, signaling that on-device speech
 /// recognition is actively listening but hasn't produced text yet.
 struct TranscribingIndicatorView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isAnimating = false
 
     var body: some View {
@@ -13,9 +14,9 @@ struct TranscribingIndicatorView: View {
                     .frame(width: 4, height: 4)
                     .opacity(isAnimating ? 1 : 0.25)
                     .animation(
-                        .easeInOut(duration: 0.6)
-                        .repeatForever(autoreverses: true)
-                        .delay(Double(index) * 0.15),
+                        reduceMotion ? nil : .easeInOut(duration: 0.6)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(index) * 0.15),
                         value: isAnimating
                     )
             }
@@ -23,6 +24,8 @@ struct TranscribingIndicatorView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondaryText)
         }
-        .onAppear { isAnimating = true }
+        .onAppear {
+            if !reduceMotion { isAnimating = true }
+        }
     }
 }

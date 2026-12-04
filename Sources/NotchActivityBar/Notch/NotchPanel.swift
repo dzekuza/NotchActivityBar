@@ -1,7 +1,7 @@
 import AppKit
 
 final class NotchPanel: NSPanel {
-    init(contentRect: NSRect) {
+    init(contentRect: NSRect, hasShadow: Bool = false) {
         super.init(
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -10,7 +10,7 @@ final class NotchPanel: NSPanel {
         )
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = false
+        self.hasShadow = hasShadow
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         isReleasedWhenClosed = false

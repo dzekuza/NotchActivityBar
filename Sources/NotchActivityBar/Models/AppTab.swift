@@ -3,6 +3,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     case meetings = "Meetings"
     case notes = "Notes"
     case screenshots = "Screenshots"
+    case compress = "Compress"
     case claudeSessions = "Claude"
     case settings = "Settings"
 

@@ -9,50 +9,25 @@ struct ScreenshotExtractionOverlay: View {
     let onRetry: () -> Void
 
     var body: some View {
-        ZStack {
-            Theme.modalScrim
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onClose)
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "text.viewfinder")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText)
-                    Text(item.appName)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.tertiaryText)
-                    Spacer()
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Theme.primaryText)
-                            .frame(width: 22, height: 22)
-                            .background(Circle().fill(Theme.overlayButtonBackground))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close")
-                }
+        PanelModalContainer(onClose: onClose) {
+            Image(systemName: "text.viewfinder")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+            Text(item.appName)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Theme.tertiaryText)
+        } headerTrailing: {
+            ModalHeaderIconButton(systemImage: "xmark", accessibilityLabel: "Close", action: onClose)
+        } content: {
+            bodyContent
+                .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-
-                content
-                    .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
-            }
-            .frame(width: Theme.expandedWidth - 120)
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
-                    .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
-            }
+                .padding(.bottom, 16)
         }
     }
 
     @ViewBuilder
-    private var content: some View {
+    private var bodyContent: some View {
         if !hasAPIKey {
             Text("Add a Gemini API key in Settings to extract text from screenshots.")
                 .font(.system(size: 12))
@@ -73,7 +48,7 @@ struct ScreenshotExtractionOverlay: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(text)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(Theme.Typography.modalBody)
                             .foregroundStyle(Theme.primaryText)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,8 +83,8 @@ struct ScreenshotExtractionOverlay: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.danger)
                     Button("Retry", action: onRetry)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .semibold))
+                        .buttonStyle(PillButtonStyle())
+                        .font(Theme.Typography.pillLabel)
                         .foregroundStyle(Theme.primaryText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)

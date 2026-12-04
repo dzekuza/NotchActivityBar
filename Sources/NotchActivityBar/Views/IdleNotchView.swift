@@ -13,14 +13,9 @@ struct LanguagePrompt: Equatable {
     }
 }
 
-struct IdleNotchView: View {
-    var size: CGSize = CGSize(width: Theme.idleWidth, height: Theme.idleHeight)
-
-    /// Width of the notch shape itself, which stays put while `size.width`
-    /// grows to fit a wider accessory pill beneath it.
-    var notchWidth: CGFloat = Theme.idleWidth
+/// Accessory pills rendered below the idle notch (toast, language chooser, or live recording banner).
+struct IdleAccessoryPillsView: View {
     var pillHeight: CGFloat = Theme.idleHeight
-    var cornerRadius: CGFloat = 14
     var toast: NotchToast?
     var isRecording: Bool = false
     var liveTranscript: String = ""
@@ -28,22 +23,13 @@ struct IdleNotchView: View {
     var languagePrompt: LanguagePrompt?
     var onSelectLanguage: (String) -> Void = { _ in }
     var onConfirmLanguage: () -> Void = {}
+    var pendingAgent: ClaudeOwnedAgent?
+    var onRespondAgentPermission: (ClaudeOwnedAgent, Bool) -> Void = { _, _ in }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         ZStack(alignment: .top) {
-            NotchShape(topCornerRadius: Theme.notchTopCornerRadius, bottomCornerRadius: cornerRadius)
-                .fill(Theme.panelBackground)
-                .frame(width: notchWidth, height: pillHeight)
-                .overlay(alignment: .center) {
-                    Circle()
-                        .fill(Theme.amber)
-                        .frame(width: 6, height: 6)
-                        .shadow(color: Theme.amber.opacity(0.6), radius: 4)
-                        .opacity(toast == nil && !isRecording ? 1 : 0)
-                }
-
             // The language prompt outranks the recording banner: it is only up
             // for the opening seconds, and it is the one thing the user may
             // need to act on before the meeting is lost to the wrong language.
@@ -55,6 +41,10 @@ struct IdleNotchView: View {
                 recordingPill
                     .padding(.top, pillHeight + Theme.toastGap)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+            } else if toast == nil, let pendingAgent, let permission = pendingAgent.pendingPermission {
+                agentPermissionPill(agent: pendingAgent, toolName: permission.toolName)
+                    .padding(.top, pillHeight + Theme.toastGap)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             if let toast {
@@ -63,10 +53,51 @@ struct IdleNotchView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isRecording)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: languagePrompt)
-        .frame(width: size.width, height: size.height, alignment: .top)
+    }
+
+    private func agentPermissionPill(agent: ClaudeOwnedAgent, toolName: String) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Color(red: 0.353, green: 0.635, blue: 1.0))
+                .frame(width: 7, height: 7)
+            Text("\(agent.projectName) wants to run \(toolName)")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            Spacer(minLength: 6)
+
+            Button("Decline") { onRespondAgentPermission(agent, false) }
+                .buttonStyle(PillButtonStyle())
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.inactiveTabBackground))
+
+            Button("Accept") { onRespondAgentPermission(agent, true) }
+                .buttonStyle(PillButtonStyle())
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.activeTabText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.activeTabBackground))
+        }
+        .padding(.horizontal, 12)
+        .frame(width: Theme.recordingPillWidth, height: Theme.languagePillHeight)
+        .background {
+            if reduceTransparency {
+                Capsule().fill(Theme.panelBackground)
+            } else {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(Theme.panelTranslucentTint))
+            }
+        }
+        .overlay {
+            Capsule().stroke(Theme.panelBorder, lineWidth: 1)
+        }
     }
 
     private func toastPill(_ toast: NotchToast) -> some View {
@@ -81,8 +112,18 @@ struct IdleNotchView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: Theme.toastPillHeight)
-        .background(Capsule().fill(Theme.panelBackground))
-        .frame(width: size.width, alignment: .center)
+        .background {
+            if reduceTransparency {
+                Capsule().fill(Theme.panelBackground)
+            } else {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(Theme.panelTranslucentTint))
+            }
+        }
+        .overlay {
+            Capsule().stroke(Theme.panelBorder, lineWidth: 1)
+        }
     }
 
     private func languagePill(_ prompt: LanguagePrompt) -> some View {
@@ -130,12 +171,11 @@ struct IdleNotchView: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.black.opacity(0.28)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PillButtonStyle())
         }
         .padding(.horizontal, 12)
         .frame(width: Theme.languagePromptWidth, height: Theme.languagePillHeight)
         .background(SiriGradientView().clipShape(Capsule()))
-        .frame(width: size.width, alignment: .center)
     }
 
     private var recordingPill: some View {
@@ -151,12 +191,11 @@ struct IdleNotchView: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.black.opacity(0.28)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PillButtonStyle())
         }
         .padding(.horizontal, 12)
         .frame(width: Theme.recordingPillWidth, height: Theme.recordingPillHeight)
         .background(SiriGradientView().clipShape(Capsule()))
-        .frame(width: size.width, alignment: .center)
     }
 }
 

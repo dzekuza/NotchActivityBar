@@ -3,18 +3,11 @@ import SwiftUI
 struct MeetingsTabView: View {
     let controller: MeetingRecorderController
     var searchText: String = ""
+    let onExpandSession: (MeetingSession) -> Void
+    let onDeleteSession: (MeetingSession) -> Void
 
-    @State private var expandedSessionID: UUID?
-
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let liveTranscriptBottomID = "live-transcript-bottom"
-
-    /// Looked up by id rather than held by value: `requestSummary` patches
-    /// `pastSessions` asynchronously, so an AI summary that lands while the
-    /// overlay is open still shows up in it.
-    private var expandedSession: MeetingSession? {
-        guard let expandedSessionID else { return nil }
-        return controller.pastSessions.first { $0.id == expandedSessionID }
-    }
 
     private var filteredSessions: [MeetingSession] {
         guard !searchText.isEmpty else { return controller.pastSessions }
@@ -30,49 +23,36 @@ struct MeetingsTabView: View {
 
             if controller.isRecording {
                 liveCard
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
 
             if let error = controller.lastError {
                 banner(error, tint: Theme.danger, icon: "exclamationmark.octagon.fill", fix: missingPermission)
             }
 
-            // A recording that started but can only hear our own side is still a
-            // half-lost meeting, so it gets said out loud here rather than only
-            // in the log.
             if let warning = controller.lastWarning {
                 banner(warning, tint: Theme.amber, icon: "exclamationmark.triangle.fill", fix: missingPermission)
             }
 
-            MeetingCardScrollView(sessions: filteredSessions, isSearching: !searchText.isEmpty, onDelete: { session in
-                controller.deleteSession(session)
-                if expandedSessionID == session.id { expandedSessionID = nil }
-            }, onExpand: { session in
-                expandedSessionID = session.id
-            })
-        }
-        .animation(.easeInOut(duration: 0.2), value: controller.isRecording)
-        .animation(.easeInOut(duration: 0.2), value: controller.lastError)
-        .animation(.easeInOut(duration: 0.2), value: controller.lastWarning)
-        .padding(.bottom, 16)
-        .overlay {
-            if let session = expandedSession {
-                MeetingDetailOverlay(
+            HorizontalCardShelf(
+                items: filteredSessions,
+                emptySystemImage: !searchText.isEmpty ? "magnifyingglass" : "waveform",
+                emptyTitle: !searchText.isEmpty ? "No matches" : "No meetings recorded yet",
+                emptySubtitle: !searchText.isEmpty ? "Try a different search" : "Recording starts automatically when a call is detected"
+            ) { session in
+                MeetingCardView(
                     session: session,
-                    onDelete: {
-                        controller.deleteSession(session)
-                        expandedSessionID = nil
-                    },
-                    onClose: { expandedSessionID = nil }
+                    onDelete: { onDeleteSession(session) },
+                    onExpand: { onExpandSession(session) }
                 )
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
-        .animation(.snappy(duration: 0.2), value: expandedSessionID)
+        .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: controller.isRecording)
+        .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: controller.lastError)
+        .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: controller.lastWarning)
+        .padding(.bottom, 16)
     }
 
-    /// The first permission standing between the user and a complete recording,
-    /// so a failure banner can offer the fix instead of just naming the pane.
     private var missingPermission: PermissionsController.Kind? {
         controller.permissions.blockingIssues.first
     }
@@ -99,18 +79,18 @@ struct MeetingsTabView: View {
                     controller.permissions.request(fix)
                 } label: {
                     Text(controller.permissions.status(for: fix) == .notDetermined ? "Allow…" : "Open Settings…")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(Theme.Typography.pillLabel)
                         .foregroundStyle(Theme.primaryText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(Capsule().fill(Theme.inactiveTabBackground))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PillButtonStyle())
                 .accessibilityLabel("Grant \(fix.title) access")
             }
         }
         .padding(.horizontal, 20)
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
     }
 
     private var header: some View {
@@ -125,18 +105,18 @@ struct MeetingsTabView: View {
             Spacer()
 
             Button(controller.isRecording ? "Stop" : "Record Now") {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(Theme.Motion.springSnappy(reduceMotion: reduceMotion)) {
                     controller.toggleManually()
                 }
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
+            .buttonStyle(PillButtonStyle())
+            .font(Theme.Typography.pillLabel)
             .foregroundStyle(controller.isRecording ? Theme.danger : Theme.primaryText)
             .contentTransition(.interpolate)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(Capsule().fill(Theme.inactiveTabBackground))
-            .animation(.snappy(duration: 0.2), value: controller.isRecording)
+            .animation(Theme.Motion.springSnappy(reduceMotion: reduceMotion), value: controller.isRecording)
         }
         .padding(.horizontal, 20)
     }
@@ -156,10 +136,6 @@ struct MeetingsTabView: View {
                 TranscribingIndicatorView()
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                // Pinned to a fixed height and scrolled to the newest turn: the
-                // live transcript grows without bound, and anything that feeds
-                // the panel's measured height would restart the window resize
-                // animation on every recognized word.
                 ScrollViewReader { proxy in
                     ScrollView {
                         TranscriptSegmentsView(

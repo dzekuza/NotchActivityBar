@@ -21,6 +21,7 @@ struct ClipboardTabView: View {
     var searchText: String = ""
 
     @State private var category: ClipboardCategory = .all
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var filteredItems: [ClipboardItem] {
         var result = monitor.items.filter { category.matches($0) }
@@ -33,13 +34,24 @@ struct ClipboardTabView: View {
         return result
     }
 
+    private var isFiltering: Bool {
+        !searchText.isEmpty || category != .all
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             categoryPicker
-            ClipboardCardScrollView(items: filteredItems, isSearching: !searchText.isEmpty || category != .all) { item in
-                monitor.copy(item)
-            } onDelete: { item in
-                monitor.delete(item)
+            HorizontalCardShelf(
+                items: filteredItems,
+                emptySystemImage: isFiltering ? "magnifyingglass" : "doc.on.clipboard",
+                emptyTitle: isFiltering ? "No matches" : "Nothing copied yet",
+                emptySubtitle: isFiltering ? "Try a different search" : "Items you copy will show up here"
+            ) { item in
+                ClipboardCardView(
+                    item: item,
+                    onCopy: { monitor.copy(item) },
+                    onDelete: { monitor.delete(item) }
+                )
             }
         }
     }
@@ -47,19 +59,22 @@ struct ClipboardTabView: View {
     private var categoryPicker: some View {
         HStack(spacing: 6) {
             ForEach(ClipboardCategory.allCases) { option in
+                let isSelected = category == option
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { category = option }
+                    withAnimation(Theme.Motion.springDefault(reduceMotion: reduceMotion)) {
+                        category = option
+                    }
                 } label: {
                     Text(option.rawValue)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(category == option ? Theme.activeTabText : Theme.inactiveTabText)
+                        .foregroundStyle(isSelected ? Theme.activeTabText : Theme.inactiveTabText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(
-                            Capsule().fill(category == option ? Theme.activeTabBackground : Theme.inactiveTabBackground)
+                            Capsule().fill(isSelected ? Theme.activeTabBackground : Theme.inactiveTabBackground)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PillButtonStyle())
             }
             Spacer(minLength: 0)
         }

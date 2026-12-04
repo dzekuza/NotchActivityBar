@@ -4,46 +4,77 @@ struct TabPillBarView: View {
     @Binding var selection: AppTab
     let counts: [AppTab: Int]
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var mainTabs: [AppTab] {
+        AppTab.allCases.filter { $0 != .settings }
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(AppTab.allCases) { tab in
-                Button {
-                    // Deliberately *not* wrapped in `withAnimation`. Doing so
-                    // put the tab content swap inside an animation transaction,
-                    // so SwiftUI cross-faded the outgoing and incoming tabs —
-                    // and while both were in the hierarchy the enclosing stack
-                    // measured the union of their heights. Every intermediate
-                    // value was reported up as a new panel height, restarting
-                    // the window's resize animation frame after frame, which
-                    // is what made the panel stutter on a tab switch. The pill
-                    // styling below still animates via `.animation(value:)`;
-                    // only the height-bearing content now swaps atomically.
-                    selection = tab
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(tab.rawValue)
-                            .font(.system(size: 13, weight: .medium))
-                        if let count = counts[tab], count > 0 {
-                            Text("\(count)")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(selection == tab ? Theme.activeTabText.opacity(0.5) : Theme.inactiveTabCountText)
-                                .contentTransition(.numericText())
-                                .animation(.snappy(duration: 0.25), value: count)
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(mainTabs) { tab in
+                        let isSelected = selection == tab
+                        Button {
+                            selection = tab
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(tab.rawValue)
+                                    .font(.system(size: 13, weight: .medium))
+                                if let count = counts[tab], count > 0 {
+                                    Text("\(count)")
+                                        .font(.system(size: 11, weight: .regular))
+                                        .monospacedDigit()
+                                        .foregroundStyle(isSelected ? Theme.secondaryText : Theme.inactiveTabCountText)
+                                        .contentTransition(.numericText())
+                                        .animation(Theme.Motion.springSnappy(reduceMotion: reduceMotion), value: count)
+                                }
+                            }
+                            .foregroundStyle(isSelected ? Theme.primaryText : Theme.inactiveTabText)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(
+                                isSelected ? Theme.inactiveTabBackground : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
+                                }
+                            }
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
+                }
+            }
+
+            let isSettingsSelected = selection == .settings
+            Button {
+                selection = .settings
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isSettingsSelected ? Theme.primaryText : Theme.inactiveTabText)
+                    .frame(width: 30, height: 30)
+                    .background(
+                        isSettingsSelected ? Theme.inactiveTabBackground : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .overlay {
+                        if isSettingsSelected {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
                         }
                     }
-                    .foregroundStyle(selection == tab ? Theme.activeTabText : Theme.inactiveTabText)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        Capsule().fill(selection == tab ? Theme.activeTabBackground : Theme.inactiveTabBackground)
-                    )
-                }
-                .buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
+            .buttonStyle(IconCircleButtonStyle())
+            .help("Settings")
+            .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 16)
-        .animation(.easeOut(duration: 0.15), value: selection)
+        .padding(.bottom, 12)
+        .animation(Theme.Motion.springInteractive(reduceMotion: reduceMotion), value: selection)
     }
 }

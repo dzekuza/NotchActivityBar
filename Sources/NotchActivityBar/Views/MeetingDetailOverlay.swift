@@ -10,6 +10,7 @@ struct MeetingDetailOverlay: View {
     let onClose: () -> Void
 
     @State private var showCopiedConfirmation = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var summary: String? {
         session.displaySummary
@@ -20,27 +21,7 @@ struct MeetingDetailOverlay: View {
     }
 
     var body: some View {
-        ZStack {
-            Theme.modalScrim
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onClose)
-
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                body(for: session)
-            }
-            .frame(width: Theme.expandedWidth - 120)
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
-                    .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
-            }
-        }
-        .animation(.easeOut(duration: 0.15), value: showCopiedConfirmation)
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
+        PanelModalContainer(onClose: onClose) {
             Image(systemName: "waveform")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.amber)
@@ -51,74 +32,43 @@ struct MeetingDetailOverlay: View {
             Text(session.durationLabel)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(Theme.tertiaryText)
-
-            Spacer(minLength: 8)
-
+        } headerTrailing: {
             if showCopiedConfirmation {
                 Text("Copied")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.secondaryText)
                     .transition(.opacity)
             }
-            Button(action: copyToClipboard) {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Theme.overlayButtonBackground))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Copy transcript")
-            Button(action: onDelete) {
-                Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.danger)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Theme.overlayButtonBackground))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete meeting")
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Theme.overlayButtonBackground))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
-    }
-
-    private func body(for session: MeetingSession) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let summary {
-                    section(title: "Summary", text: summary)
-                }
-                if let segments = session.segments, !segments.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if summary != nil {
-                            Text("Transcript")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Theme.tertiaryText)
-                                .textCase(.uppercase)
-                        }
-                        TranscriptSegmentsView(segments: segments)
+            ModalHeaderIconButton(systemImage: "doc.on.doc", accessibilityLabel: "Copy transcript", action: copyToClipboard)
+            ModalHeaderIconButton(systemImage: "trash", tint: Theme.danger, accessibilityLabel: "Delete meeting", action: onDelete)
+            ModalHeaderIconButton(systemImage: "xmark", accessibilityLabel: "Close", action: onClose)
+        } content: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let summary {
+                        section(title: "Summary", text: summary)
                     }
-                } else {
-                    // Recorded before speaker labels existed — no turns to show.
-                    section(title: summary == nil ? nil : "Transcript", text: transcript)
+                    if let segments = session.segments, !segments.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if summary != nil {
+                                Text("Transcript")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.tertiaryText)
+                                    .textCase(.uppercase)
+                            }
+                            TranscriptSegmentsView(segments: segments)
+                        }
+                    } else {
+                        section(title: summary == nil ? nil : "Transcript", text: transcript)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
         }
-        .frame(maxHeight: min(Theme.expandedMaxHeight - 80, 320))
+        .animation(Theme.Motion.springInteractive(reduceMotion: reduceMotion), value: showCopiedConfirmation)
     }
 
     private func section(title: String?, text: String) -> some View {
@@ -130,7 +80,7 @@ struct MeetingDetailOverlay: View {
                     .textCase(.uppercase)
             }
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .font(Theme.Typography.modalBody)
                 .foregroundStyle(Theme.primaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

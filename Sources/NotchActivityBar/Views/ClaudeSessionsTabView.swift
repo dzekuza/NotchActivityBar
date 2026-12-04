@@ -7,6 +7,8 @@ struct ClaudeSessionsTabView: View {
     @State private var newAgentProjectPath: String?
     @State private var newAgentPrompt = ""
     @State private var showingNewAgentForm = false
+    @FocusState private var isPromptFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -72,10 +74,10 @@ struct ClaudeSessionsTabView: View {
                 .foregroundStyle(Theme.secondaryText)
             Spacer()
             Button(showingNewAgentForm ? "Cancel" : "+ New Agent") {
-                withAnimation(.snappy(duration: 0.2)) { showingNewAgentForm.toggle() }
+                withAnimation(Theme.Motion.springSnappy(reduceMotion: reduceMotion)) { showingNewAgentForm.toggle() }
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
+            .buttonStyle(PillButtonStyle())
+            .font(Theme.Typography.pillLabel)
             .foregroundStyle(Theme.primaryText)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -101,11 +103,16 @@ struct ClaudeSessionsTabView: View {
             TextField("What should it do?", text: $newAgentPrompt)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .focused($isPromptFocused)
                 .padding(8)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous)
+                        .strokeBorder(isPromptFocused ? Theme.cardBorderHover : Theme.cardBorderDefault, lineWidth: 1)
+                }
             Button("Start", action: startAgent)
-                .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .semibold))
+                .buttonStyle(PillButtonStyle())
+                .font(Theme.Typography.pillLabel)
                 .foregroundStyle(canStart ? Theme.primaryText : Theme.tertiaryText)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -143,7 +150,7 @@ struct ClaudeSessionsTabView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PillButtonStyle(pressedScale: 0.985))
         .accessibilityLabel("Choose project folder")
     }
 

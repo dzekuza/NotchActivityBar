@@ -1,19 +1,27 @@
 import AppKit
 import SwiftUI
 
+enum PanelModal: Equatable {
+    case screenshotExtraction(ScreenshotItem)
+    case meeting(UUID)
+    case note(NoteItem)
+}
+
 struct ExpandedPanelView: View {
     let clipboardMonitor: ClipboardMonitor
     let screenshotMonitor: ScreenshotMonitor
     let privacyGuardController: PrivacyGuardController
     let meetingRecorderController: MeetingRecorderController
     let notesController: NotesController
+    let imageCompressorController: ImageCompressorController
     let claudeSessionsController: ClaudeSessionsController
+    let notchState: NotchViewState
     let onCheckForUpdates: () -> Void
     @Binding var selectedTab: AppTab
     var onHeightChange: (CGFloat) -> Void = { _ in }
 
     @State private var searchText = ""
-    @State private var expandedScreenshotExtraction: ScreenshotItem?
+    @State private var activeModal: PanelModal?
     @State private var contentOpacity: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,47 +30,44 @@ struct ExpandedPanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             SearchBarView(
                 text: $searchText,
+                activeTab: selectedTab,
                 onClearAll: clearActiveTab,
+                onCheckForUpdates: onCheckForUpdates,
                 isPrivacyMuted: privacyGuardController.isMuted,
                 cameraAccessDenied: privacyGuardController.cameraAccessDenied,
                 isRecording: meetingRecorderController.isRecording,
                 onToggleRecording: { meetingRecorderController.toggleManually() },
                 onTogglePrivacyMute: privacyGuardController.toggle
             )
-            persistentLiveBanner
             TabPillBarView(selection: $selectedTab, counts: [
                 .clipboard: clipboardMonitor.items.count,
                 .screenshots: screenshotMonitor.items.count,
                 .meetings: meetingRecorderController.pastSessions.count,
                 .notes: notesController.notes.count,
+                .compress: imageCompressorController.items.count,
                 .claudeSessions: claudeSessionsController.ownedAgents.count,
             ])
             content
                 .frame(width: Theme.expandedWidth)
                 // The tab swap itself stays atomic (see `TabPillBarView`) so
                 // the measured height never passes through the union of two
-                // tabs. That leaves the new tab popping in fully formed while
-                // the window is still animating to its height — most visible
-                // on Meetings and Notes, the two tabs tall enough to actually
-                // resize the panel. Fading the incoming tab in covers that:
-                // opacity is the one thing that can animate here without
+                // tabs. Opacity is the one thing that can animate here without
                 // feeding `onHeightChange`.
                 .opacity(contentOpacity)
                 .onChange(of: selectedTab) {
                     guard !reduceMotion else { return }
                     contentOpacity = 0
-                    // Hopping to the next runloop pass matters: mutating the
-                    // state twice inside one update coalesces into a single
-                    // value and nothing animates at all.
                     Task { @MainActor in
-                        withAnimation(.easeOut(duration: 0.22)) { contentOpacity = 1 }
+                        withAnimation(Theme.Motion.springSnappy(reduceMotion: reduceMotion)) {
+                            contentOpacity = 1
+                        }
                     }
                 }
+            persistentLiveBanner
         }
         .frame(width: Theme.expandedWidth)
-        // Measure the stack's *natural* height here, before it is stretched to
-        // fill the window below — that ideal height is what the panel frame is
-        // sized from.
+        // Measure the stack's *natural* height so the enclosing `NotchRootView`
+        // can morph its `NotchShape` to match.
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -71,72 +76,103 @@ struct ExpandedPanelView: View {
                     }
             }
         }
-        // Pin the content to the top and let it fill the window, then paint the
-        // panel shape on *that* frame rather than on the content's own height.
-        //
-        // Painting the background on the content instead (the previous order)
-        // made the visible panel exactly as tall as the SwiftUI content while
-        // the window animated to the new height on AppKit's separate clock. For
-        // the ~0.18s the two disagreed, the rounded shape was a different size
-        // than the window it sat in, which is what read as the panel jumping at
-        // its top and bottom edges on every tab switch. Anchored to the window
-        // frame, the shape now animates as one with it.
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(
-            Theme.panelBackground,
-            in: NotchShape(topCornerRadius: Theme.notchTopCornerRadius, bottomCornerRadius: Theme.panelCornerRadius)
-        )
-        .clipShape(
-            NotchShape(topCornerRadius: Theme.notchTopCornerRadius, bottomCornerRadius: Theme.panelCornerRadius)
-        )
         .overlay {
-            if let item = expandedScreenshotExtraction {
-                ScreenshotExtractionOverlay(
-                    item: item,
-                    state: screenshotMonitor.extractionStates[item.url],
-                    hasAPIKey: meetingRecorderController.apiKeyStore.hasKey,
-                    onClose: { expandedScreenshotExtraction = nil },
-                    onRetry: { beginExtraction(for: item) }
-                )
-                .transition(.opacity)
-            }
+            modalOverlay
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: expandedScreenshotExtraction)
+        .animation(Theme.Motion.springSnappy(reduceMotion: reduceMotion), value: activeModal)
+    }
+
+    @ViewBuilder
+    private var modalOverlay: some View {
+        switch activeModal {
+        case .screenshotExtraction(let item):
+            ScreenshotExtractionOverlay(
+                item: item,
+                state: screenshotMonitor.extractionStates[item.url],
+                hasAPIKey: meetingRecorderController.apiKeyStore.hasKey,
+                onClose: { activeModal = nil },
+                onRetry: { beginExtraction(for: item) }
+            )
+            .transition(modalTransition)
+
+        case .meeting(let sessionID):
+            if let session = meetingRecorderController.pastSessions.first(where: { $0.id == sessionID }) {
+                MeetingDetailOverlay(
+                    session: session,
+                    onDelete: {
+                        meetingRecorderController.deleteSession(session)
+                        activeModal = nil
+                    },
+                    onClose: { activeModal = nil }
+                )
+                .transition(modalTransition)
+            }
+
+        case .note(let note):
+            NoteDetailOverlay(
+                note: note,
+                onDelete: {
+                    notesController.delete(note)
+                    activeModal = nil
+                },
+                onClose: { activeModal = nil },
+                onSave: { newText in
+                    notesController.update(note, text: newText)
+                    if case .note(var current) = activeModal, current.id == note.id {
+                        current.text = newText
+                        activeModal = .note(current)
+                    }
+                }
+            )
+            .transition(modalTransition)
+
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private var modalTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96))
     }
 
     @ViewBuilder
     private var persistentLiveBanner: some View {
         if meetingRecorderController.isRecording && selectedTab != .meetings {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(Theme.danger)
-                    .frame(width: 7, height: 7)
-                if meetingRecorderController.activeTranscriber?.transcript.isEmpty ?? true {
-                    TranscribingIndicatorView()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text(meetingRecorderController.activeTranscriber?.transcript ?? "")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.primaryText)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            VStack(spacing: 0) {
+                Divider()
+                    .overlay(Theme.divider)
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(Theme.danger)
+                        .frame(width: 7, height: 7)
+                    if meetingRecorderController.activeTranscriber?.transcript.isEmpty ?? true {
+                        TranscribingIndicatorView()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Text(meetingRecorderController.activeTranscriber?.transcript ?? "")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
 
-                Button("Stop") {
-                    meetingRecorderController.toggleManually()
+                    Button("Stop") {
+                        meetingRecorderController.toggleManually()
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    .font(Theme.Typography.pillLabel)
+                    .foregroundStyle(Theme.danger)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Theme.danger.opacity(0.16),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.danger)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Theme.danger.opacity(0.18)))
+                .padding(.horizontal, 20)
+                .frame(height: 48)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 6)
         }
     }
 
@@ -145,36 +181,64 @@ struct ExpandedPanelView: View {
         switch selectedTab {
         case .clipboard:
             ClipboardTabView(monitor: clipboardMonitor, searchText: searchText)
-                .transition(.opacity)
         case .screenshots:
-            ScreenshotCardScrollView(
+            HorizontalCardShelf(
                 items: filteredScreenshotItems,
-                isSearching: !searchText.isEmpty,
-                extractionStates: screenshotMonitor.extractionStates,
-                onDelete: { item in screenshotMonitor.delete(item) },
-                onExtractText: { item in
-                    expandedScreenshotExtraction = item
-                    beginExtraction(for: item)
+                emptySystemImage: !searchText.isEmpty ? "magnifyingglass" : "camera.viewfinder",
+                emptyTitle: !searchText.isEmpty ? "No matches" : "No screenshots today",
+                emptySubtitle: !searchText.isEmpty ? "Try a different search" : "⌘⇧5 to capture one"
+            ) { item in
+                ScreenshotCardView(
+                    item: item,
+                    extractionState: screenshotMonitor.extractionStates[item.url],
+                    onDelete: { screenshotMonitor.delete(item) },
+                    onExtractText: {
+                        activeModal = .screenshotExtraction(item)
+                        beginExtraction(for: item)
+                    }
+                )
+            }
+        case .meetings:
+            MeetingsTabView(
+                controller: meetingRecorderController,
+                searchText: searchText,
+                onExpandSession: { session in
+                    activeModal = .meeting(session.id)
+                },
+                onDeleteSession: { session in
+                    meetingRecorderController.deleteSession(session)
+                    if case .meeting(let id) = activeModal, id == session.id {
+                        activeModal = nil
+                    }
                 }
             )
-            .transition(.opacity)
-        case .meetings:
-            MeetingsTabView(controller: meetingRecorderController, searchText: searchText)
-                .transition(.opacity)
         case .notes:
-            NotesTabView(controller: notesController, searchText: searchText)
-                .transition(.opacity)
+            NotesTabView(
+                controller: notesController,
+                searchText: searchText,
+                onExpandNote: { note in
+                    activeModal = .note(note)
+                },
+                onDeleteNote: { note in
+                    notesController.delete(note)
+                    if case .note(let current) = activeModal, current.id == note.id {
+                        activeModal = nil
+                    }
+                }
+            )
+        case .compress:
+            CompressTabView(controller: imageCompressorController, searchText: searchText)
         case .claudeSessions:
             ClaudeSessionsTabView(controller: claudeSessionsController, searchText: searchText)
-                .transition(.opacity)
         case .settings:
             SettingsTabView(
                 aiSettings: meetingRecorderController.aiSettings,
                 apiKeyStore: meetingRecorderController.apiKeyStore,
                 permissions: meetingRecorderController.permissions,
+                compressionSettings: imageCompressorController.settings,
+                notchState: notchState,
                 onCheckForUpdates: onCheckForUpdates
             )
-                .transition(.opacity)
         }
     }
 
@@ -195,6 +259,8 @@ struct ExpandedPanelView: View {
             clipboardMonitor.clear()
         case .notes:
             notesController.clear()
+        case .compress:
+            imageCompressorController.clear()
         case .screenshots, .meetings, .settings, .claudeSessions:
             break
         }
