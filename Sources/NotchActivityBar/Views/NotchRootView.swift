@@ -7,22 +7,35 @@ final class NotchViewState {
     private static let companionEnabledKey = "notchCompanion.enabled"
 
     private static let notchSizeKey = "notch.size"
+    private static let appearanceKey = "notch.appearance"
 
     var isExpanded = false
     var isHoveringIdle = false
     var isAsleep = false
     var showCompanion: Bool {
-        didSet { UserDefaults.standard.set(showCompanion, forKey: Self.companionEnabledKey) }
+        didSet {
+            UserDefaults.standard.set(showCompanion, forKey: Self.companionEnabledKey)
+            onNotchLayoutChange?()
+        }
     }
     var notchSize: NotchSize {
         didSet {
             UserDefaults.standard.set(notchSize.rawValue, forKey: Self.notchSizeKey)
-            onNotchSizeChange?()
+            onNotchLayoutChange?()
         }
     }
-    @ObservationIgnored var onNotchSizeChange: (() -> Void)?
+    @ObservationIgnored var onNotchLayoutChange: (() -> Void)?
+    var appearance: PanelAppearance {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: Self.appearanceKey)
+            onAppearanceChange?()
+        }
+    }
+    @ObservationIgnored var onAppearanceChange: (() -> Void)?
     var idleGeometry = NotchGeometry(width: Theme.idleWidth, height: Theme.idleHeight, hasPhysicalNotch: false)
     var idleCornerRadius: CGFloat = 14
+    /// Screen position of the closed notch's eyes, which the gaze is measured from.
+    var eyeAnchor: CGPoint = .zero
     /// Grows by the camera strip so the padding below it doesn't eat into the
     /// height budget of the tabs.
     var expandedMaxHeight: CGFloat { Theme.expandedMaxHeight + idleGeometry.cameraInset }
@@ -34,6 +47,8 @@ final class NotchViewState {
     var expandedContentHeight: CGFloat = Theme.expandedMaxHeight
 
     init() {
+        appearance = UserDefaults.standard.string(forKey: Self.appearanceKey)
+            .flatMap(PanelAppearance.init(rawValue:)) ?? .system
         notchSize = NotchSize(rawValue: UserDefaults.standard.double(forKey: Self.notchSizeKey)) ?? .regular
         if UserDefaults.standard.object(forKey: Self.companionEnabledKey) == nil {
             showCompanion = true
@@ -63,7 +78,6 @@ struct NotchRootView: View {
 
     @State private var launchAtLogin = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var pendingAgent: ClaudeOwnedAgent? {
         claudeSessionsController.ownedAgents.first { $0.pendingPermission != nil }
@@ -74,18 +88,18 @@ struct NotchRootView: View {
         if pendingAgent != nil { return .agentWaiting }
         if state.isHoveringIdle { return .hoverLooking }
         if state.isAsleep { return .asleep }
-        return .walking
+        return .idle
     }
 
     private var statusDotColor: Color {
         if state.isRecording { return Theme.danger }
         if pendingAgent != nil { return Color(red: 0.353, green: 0.635, blue: 1.0) }
         if state.toast != nil { return Color(red: 0.298, green: 0.765, blue: 0.541) }
-        return state.showCompanion ? Color(red: 0.467, green: 0.467, blue: 0.490) : Theme.amber
+        return Theme.amber
     }
 
     private var activeWidth: CGFloat {
-        state.isExpanded ? Theme.expandedWidth : state.idleGeometry.width
+        state.isExpanded ? Theme.expandedOuterWidth : state.idleGeometry.width
     }
 
     private var activeHeight: CGFloat {
@@ -100,7 +114,10 @@ struct NotchRootView: View {
     }
 
     private var notchShape: NotchShape {
-        NotchShape(topCornerRadius: Theme.notchTopCornerRadius, bottomCornerRadius: activeBottomRadius)
+        NotchShape(
+            topCornerRadius: state.isExpanded ? Theme.expandedTopCornerRadius : Theme.notchTopCornerRadius,
+            bottomCornerRadius: activeBottomRadius
+        )
     }
 
     var body: some View {
@@ -125,32 +142,24 @@ struct NotchRootView: View {
                     .transition(.opacity)
                 } else {
                     idleNotchContent
-                        .frame(width: idleContentWidth, height: state.idleGeometry.height / idleContentScale)
-                        .scaleEffect(idleContentScale)
                         .frame(width: state.idleGeometry.width, height: state.idleGeometry.height)
                         .transition(.opacity)
                 }
             }
             .frame(width: activeWidth, height: activeHeight, alignment: .top)
-            .background {
-                if !reduceTransparency {
-                    AppleGlassBackground(shape: notchShape)
-                } else {
-                    notchShape.fill(Theme.panelBackground)
-                }
-            }
-            .overlay {
-                notchShape.stroke(
-                    LinearGradient(
-                        colors: [
-                            Theme.panelGlassHighlightTop,
-                            Theme.panelGlassHighlightBottom,
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
+            // Layered above the glass and faded, so opening doesn't rebuild the content.
+            .background { notchShape.fill(Theme.idleNotchBackground).opacity(state.isExpanded ? 0 : 1) }
+            .glassSurface(
+                in: notchShape,
+                outline: LinearGradient(
+                    colors: [Theme.panelGlassHighlightTop, Theme.panelGlassHighlightBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
+            ) {
+                // Pre-Liquid Glass imitation: behind-window blur plus a light tint.
+                VisualEffectGlassView()
+                    .overlay(Theme.panelTranslucentTint)
             }
             .clipShape(notchShape)
             .contentShape(notchShape)
@@ -187,7 +196,7 @@ struct NotchRootView: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
         }
-        .frame(width: Theme.expandedWidth, height: state.expandedMaxHeight, alignment: .top)
+        .frame(width: Theme.expandedOuterWidth, height: state.expandedMaxHeight, alignment: .top)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.isExpanded)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.expandedContentHeight)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.toast)
@@ -206,57 +215,41 @@ struct NotchRootView: View {
         }
     }
 
-    /// Grows the pill's contents with the chosen size, but never past what fits
-    /// the pill's height (a menu bar is shorter than the companion).
-    private var idleContentScale: CGFloat {
-        min(state.notchSize.scale, state.idleGeometry.height / Theme.companionHeight)
-    }
-
-    private var idleContentWidth: CGFloat {
-        state.idleGeometry.width / idleContentScale
+    private var showsStatusDot: Bool {
+        state.isRecording || pendingAgent != nil || state.toast != nil
     }
 
     @ViewBuilder
     private var idleNotchContent: some View {
         if state.showCompanion {
-            HStack(spacing: 0) {
-                NotchyCompanionView(
-                    mood: notchyMood,
-                    trackWidth: max(idleContentWidth - 42, 40)
+            NotchyCompanionView(mood: notchyMood, anchor: state.eyeAnchor)
+                .scaleEffect(state.notchSize.scale)
+                .frame(
+                    width: state.idleGeometry.width,
+                    height: state.idleGeometry.height - state.idleGeometry.cameraInset
                 )
-                .padding(.leading, 14)
-
-                Spacer(minLength: 4)
-
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: statusDotColor.opacity(0.6), radius: 3)
-                    .padding(.trailing, 14)
-            }
+                .overlay(alignment: .trailing) {
+                    if showsStatusDot {
+                        statusDot.padding(.trailing, 14)
+                    }
+                }
+                .padding(.top, state.idleGeometry.cameraInset)
         } else {
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 6, height: 6)
-                .shadow(color: statusDotColor.opacity(0.6), radius: 4)
+            statusDot
                 .opacity(state.toast == nil && !state.isRecording ? 1 : 0)
         }
     }
-}
 
-/// True behind-window Apple Liquid Glass backing using `NSVisualEffectView`
-/// with `.active` state (required for `.nonactivatingPanel` windows) and a
-/// light specular tint.
-private struct AppleGlassBackground<S: Shape>: View {
-    let shape: S
-
-    var body: some View {
-        VisualEffectGlassView()
-            .overlay(Theme.panelTranslucentTint)
-            .clipShape(shape)
+    private var statusDot: some View {
+        Circle()
+            .fill(statusDotColor)
+            .frame(width: 7, height: 7)
+            .shadow(color: statusDotColor.opacity(0.6), radius: 3)
     }
 }
 
+/// Behind-window blur with `.active` state, required for `.nonactivatingPanel`
+/// windows. Only used before macOS 26.
 private struct VisualEffectGlassView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()

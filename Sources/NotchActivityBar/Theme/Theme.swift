@@ -12,8 +12,11 @@ enum Theme {
         light: NSColor(red: 0.973, green: 0.973, blue: 0.976, alpha: 1),
         dark: NSColor(red: 0.039, green: 0.039, blue: 0.043, alpha: 1)
     )
-    /// Light specular tint layered over `.ultraThinMaterial` for an Apple
-    /// Liquid Glass look when Reduce Transparency is off.
+    static let nativeGlassTint = adaptive(
+        light: NSColor.white.withAlphaComponent(0.55),
+        dark: NSColor.black.withAlphaComponent(0.65)
+    )
+    /// Tint and rim colors for the glass imitation used before macOS 26.
     static let panelTranslucentTint = adaptive(
         light: NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.28),
         dark: NSColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.38)
@@ -110,7 +113,11 @@ enum Theme {
     // Full-panel dimming behind a modal overlay.
     static let modalScrim = Color.black.opacity(0.55)
 
-    static let panelCornerRadius: CGFloat = 24
+    static let panelCornerRadius: CGFloat = 40
+    /// The opened panel's outward flare where it meets the top of the screen.
+    static let expandedTopCornerRadius: CGFloat = 20
+    /// Clearance so bottom content stays out of the rounded corners.
+    static let expandedBottomPadding: CGFloat = 8
     static let notchTopCornerRadius: CGFloat = 9
     static let rowCornerRadius: CGFloat = 12
     static let iconSlotCornerRadius: CGFloat = 8
@@ -118,7 +125,21 @@ enum Theme {
 
     static let idleWidth: CGFloat = 200
     static let idleHeight: CGFloat = 34
-    static let companionHeight: CGFloat = 28
+    /// Height of the strip the companion eyes live in at 100% notch size.
+    static let companionHeight: CGFloat = 24
+    /// The closed notch is solid black, like the camera housing it extends.
+    static let idleNotchBackground = Color.black
+
+    enum Eyes {
+        static let width: CGFloat = 9
+        static let height: CGFloat = 13
+        static let spacing: CGFloat = 14
+        static let gazeRange = CGSize(width: 12, height: 4)
+        /// Pointer distance at which the eyes are about three quarters turned.
+        static let gazeFalloff: CGFloat = 300
+        static let innerGlow = Color(red: 0.47, green: 0.75, blue: 1.0).opacity(0.75)
+        static let outerGlow = Color(red: 0.31, green: 0.55, blue: 1.0).opacity(0.45)
+    }
     static let toastExtraHeight: CGFloat = 32
     static let toastGap: CGFloat = 6
     static let toastPillHeight: CGFloat = 30
@@ -134,7 +155,9 @@ enum Theme {
     static let toastDuration: Double = 1.8
     static let fallbackMenuBarHeight: CGFloat = 24
     static let expandedWidth: CGFloat = 680
-    static let expandedMaxHeight: CGFloat = 480
+    /// Content width plus the top flares on both sides.
+    static let expandedOuterWidth: CGFloat = expandedWidth + expandedTopCornerRadius * 2
+    static let expandedMaxHeight: CGFloat = 496
     /// Height budget for a tab's own content: `expandedMaxHeight` minus the
     /// search bar (60), the tab pill bar (~48), and enough room for the live
     /// recording banner (~46) that appears above the content on every tab but

@@ -18,6 +18,8 @@ struct SettingsTabView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                appearanceSection
+                Divider()
                 notchSizeSection
                 Divider()
                 companionSection
@@ -52,25 +54,24 @@ struct SettingsTabView: View {
             title: "Notch Size",
             subtitle: "Size of the collapsed notch bar at the top of the screen."
         ) {
-            HStack(spacing: 6) {
-                ForEach(NotchSize.allCases) { size in
-                    let isSelected = notchState.notchSize == size
-                    Button {
-                        notchState.notchSize = size
-                    } label: {
-                        Text(size.label)
-                            .font(Theme.Typography.pillLabel)
-                            .foregroundStyle(isSelected ? Theme.activeTabText : Theme.inactiveTabText)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule().fill(isSelected ? Theme.activeTabBackground : Theme.inactiveTabBackground)
-                            )
-                    }
-                    .buttonStyle(PillButtonStyle())
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
+            PillSegmentPicker(
+                options: NotchSize.allCases,
+                selection: Bindable(notchState).notchSize,
+                label: \.label
+            )
+        }
+    }
+
+    private var appearanceSection: some View {
+        SettingsSection(
+            title: "Background",
+            subtitle: "Light or dark background for the opened panel and its pills. The closed notch stays black."
+        ) {
+            PillSegmentPicker(
+                options: PanelAppearance.allCases,
+                selection: Bindable(notchState).appearance,
+                label: \.label
+            )
         }
     }
 
@@ -83,7 +84,7 @@ struct SettingsTabView: View {
             }
             .toggleStyle(.switch)
             .controlSize(.small)
-            Text("A small character that walks inside the idle notch and reacts to your pointer, recordings, and agents.")
+            Text("A pair of glowing eyes in the closed notch that follow your pointer, blink, and react to recordings and agents.")
                 .font(Theme.Typography.sectionSubtitle)
                 .foregroundStyle(Theme.secondaryText)
         }

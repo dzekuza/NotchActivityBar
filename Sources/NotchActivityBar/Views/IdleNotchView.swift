@@ -26,8 +26,6 @@ struct IdleAccessoryPillsView: View {
     var pendingAgent: ClaudeOwnedAgent?
     var onRespondAgentPermission: (ClaudeOwnedAgent, Bool) -> Void = { _, _ in }
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
     var body: some View {
         ZStack(alignment: .top) {
             // The language prompt outranks the recording banner: it is only up
@@ -86,18 +84,7 @@ struct IdleAccessoryPillsView: View {
         }
         .padding(.horizontal, 12)
         .frame(width: Theme.recordingPillWidth, height: Theme.languagePillHeight)
-        .background {
-            if reduceTransparency {
-                Capsule().fill(Theme.panelBackground)
-            } else {
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(Theme.panelTranslucentTint))
-            }
-        }
-        .overlay {
-            Capsule().stroke(Theme.panelBorder, lineWidth: 1)
-        }
+        .glassPill()
     }
 
     private func toastPill(_ toast: NotchToast) -> some View {
@@ -112,18 +99,7 @@ struct IdleAccessoryPillsView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: Theme.toastPillHeight)
-        .background {
-            if reduceTransparency {
-                Capsule().fill(Theme.panelBackground)
-            } else {
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(Theme.panelTranslucentTint))
-            }
-        }
-        .overlay {
-            Capsule().stroke(Theme.panelBorder, lineWidth: 1)
-        }
+        .glassPill()
     }
 
     private func languagePill(_ prompt: LanguagePrompt) -> some View {

@@ -20,6 +20,7 @@ final class NotchPanelController {
     private var collapseTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var idleSleepTask: Task<Void, Never>?
+    private var lastPointerActivity = Date.distantPast
     private nonisolated(unsafe) var globalMouseMonitor: Any?
     private nonisolated(unsafe) var localMouseMonitor: Any?
     private nonisolated(unsafe) var screenParametersObserver: Any?
@@ -32,7 +33,7 @@ final class NotchPanelController {
 
     init(onCheckForUpdates: @escaping () -> Void) {
         panel = NotchPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Theme.expandedWidth, height: Theme.expandedMaxHeight),
+            contentRect: NSRect(x: 0, y: 0, width: Theme.expandedOuterWidth, height: Theme.expandedMaxHeight),
             hasShadow: false
         )
 
@@ -66,7 +67,9 @@ final class NotchPanelController {
             }
         )
         panel.contentView = NSHostingView(rootView: rootView)
-        viewState.onNotchSizeChange = { [weak self] in self?.positionPanel() }
+        viewState.onNotchLayoutChange = { [weak self] in self?.positionPanel() }
+        viewState.onAppearanceChange = { [weak self] in self?.applyAppearance() }
+        applyAppearance()
 
         positionPanel()
 
@@ -86,6 +89,10 @@ final class NotchPanelController {
             guard let self, self.viewState.isRecording, self.viewState.languagePrompt == nil else { return }
             self.viewState.liveTranscript = self.meetingRecorderController.activeTranscriber?.transcript ?? ""
         }
+    }
+
+    private func applyAppearance() {
+        panel.appearance = viewState.appearance.nsAppearance
     }
 
     private func setLanguagePromptActive(_ active: Bool) {
@@ -199,6 +206,13 @@ final class NotchPanelController {
     private func updateHoverState(isDragging: Bool = false) {
         guard isEnabled, panel.isVisible else { return }
 
+        // A moving pointer keeps the eyes awake to watch it. Throttled, since
+        // restarting the sleep timer on every mouse event is wasted work.
+        if viewState.isAsleep || Date.now.timeIntervalSince(lastPointerActivity) > 5 {
+            lastPointerActivity = .now
+            resetIdleSleepTimer()
+        }
+
         let location = NSEvent.mouseLocation
         let overIdlePill = idlePillFrame.contains(location)
         let overAccessory = !viewState.isExpanded && (accessoryPillFrame?.contains(location) ?? false)
@@ -290,9 +304,9 @@ final class NotchPanelController {
         let frame = panel.frame
         let height = min(max(viewState.expandedContentHeight, viewState.idleGeometry.height), viewState.expandedMaxHeight)
         return NSRect(
-            x: frame.midX - Theme.expandedWidth / 2,
+            x: frame.midX - Theme.expandedOuterWidth / 2,
             y: frame.maxY - height,
-            width: Theme.expandedWidth,
+            width: Theme.expandedOuterWidth,
             height: height
         )
     }
@@ -309,19 +323,27 @@ final class NotchPanelController {
 
     private func positionPanel() {
         guard isEnabled, let screen = mainScreen else { return }
-        let geometry = NotchGeometry.resolve(for: screen, size: viewState.notchSize)
+        let geometry = NotchGeometry.resolve(
+            for: screen,
+            size: viewState.notchSize,
+            showsCompanion: viewState.showCompanion
+        )
         viewState.idleGeometry = geometry
         viewState.idleCornerRadius = geometry.hasPhysicalNotch
             ? 14 * viewState.notchSize.scale
             : min(10 * viewState.notchSize.scale, geometry.height / 2)
 
         let frame = NSRect(
-            x: screen.frame.midX - Theme.expandedWidth / 2,
+            x: screen.frame.midX - Theme.expandedOuterWidth / 2,
             y: screen.frame.maxY - viewState.expandedMaxHeight,
-            width: Theme.expandedWidth,
+            width: Theme.expandedOuterWidth,
             height: viewState.expandedMaxHeight
         )
         panel.setFrame(frame, display: true)
+        viewState.eyeAnchor = CGPoint(
+            x: screen.frame.midX,
+            y: screen.frame.maxY - (geometry.height + geometry.cameraInset) / 2
+        )
     }
 
     private func showToast(_ toast: NotchToast) {

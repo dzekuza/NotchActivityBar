@@ -19,7 +19,7 @@ struct NotchGeometry {
     /// notch size. Zero on displays without a notch.
     var cameraInset: CGFloat = 0
 
-    static func resolve(for screen: NSScreen, size: NotchSize) -> NotchGeometry {
+    static func resolve(for screen: NSScreen, size: NotchSize, showsCompanion: Bool) -> NotchGeometry {
         let topInset = screen.safeAreaInsets.top
 
         guard topInset > 0,
@@ -36,7 +36,11 @@ struct NotchGeometry {
         let notchWidth = screen.frame.width - leftArea.width - rightArea.width
         return NotchGeometry(
             width: max(notchWidth, Theme.idleWidth) * size.scale,
-            height: topInset * size.scale,
+            // The eyes would be invisible behind the camera, so they get their
+            // own strip underneath it.
+            height: showsCompanion
+                ? topInset + Theme.companionHeight * size.scale
+                : topInset * size.scale,
             hasPhysicalNotch: true,
             cameraInset: topInset
         )
