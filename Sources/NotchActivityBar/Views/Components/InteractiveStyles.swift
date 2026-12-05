@@ -63,7 +63,7 @@ struct OverlayChipButton: View {
                         .font(.system(size: 9, weight: .bold))
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onMedia)
             .frame(width: 18, height: 18)
             .background(Circle().fill(Theme.overlayChipBackground))
         }

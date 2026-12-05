@@ -56,7 +56,7 @@ struct NoteDetailOverlay: View {
         } content: {
             if isEditing {
                 ScrollView {
-                    TextField("Note…", text: $editedText, axis: .vertical)
+                    TextField("Note…", text: $editedText, prompt: Theme.prompt("Note…"), axis: .vertical)
                         .textFieldStyle(.plain)
                         .font(Theme.Typography.modalBody)
                         .foregroundStyle(Theme.primaryText)

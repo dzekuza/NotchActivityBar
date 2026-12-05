@@ -53,7 +53,7 @@ struct ClipboardCardView: View {
                 .overlay(alignment: .topLeading) {
                     Text(item.title)
                         .font(Theme.Typography.cardBody)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.text(on: item.swatchColor))
                         .padding(10)
                 }
         case .image:
@@ -92,7 +92,7 @@ struct ClipboardCardView: View {
                     .clipped()
 
                 LinearGradient(
-                    colors: [.black.opacity(0.75), .clear],
+                    colors: [Theme.mediaScrim.opacity(0.75), .clear],
                     startPoint: .bottom,
                     endPoint: .top
                 )
@@ -101,12 +101,12 @@ struct ClipboardCardView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.linkPreviewTitle ?? item.linkHost ?? item.title)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onMedia)
                         .lineLimit(2)
                     if let host = item.linkHost {
                         Text(host)
                             .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(Theme.onMedia.opacity(0.75))
                             .lineLimit(1)
                     }
                 }

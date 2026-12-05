@@ -39,7 +39,7 @@ struct NotesTabView: View {
 
     private var inputRow: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            TextField("Quick note…", text: $draft, axis: .vertical)
+            TextField("Quick note…", text: $draft, prompt: Theme.prompt("Quick note…"), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.primaryText)

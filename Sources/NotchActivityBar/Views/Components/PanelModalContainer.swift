@@ -47,7 +47,7 @@ struct PanelModalContainer<HeaderLeading: View, HeaderTrailing: View, Content: V
                 RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
                     .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.28), radius: 20, y: 8)
+            .shadow(color: Theme.mediaScrim.opacity(0.28), radius: 20, y: 8)
         }
         .onKeyPress(.escape) {
             onClose()

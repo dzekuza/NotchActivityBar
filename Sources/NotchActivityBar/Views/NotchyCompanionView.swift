@@ -42,7 +42,7 @@ struct NotchyCompanionView: View {
 
     private func eye(at time: TimeInterval) -> some View {
         Ellipse()
-            .fill(.white)
+            .fill(Theme.Eyes.fill)
             .frame(width: Theme.Eyes.width, height: Theme.Eyes.height)
             .scaleEffect(x: 1, y: openness(at: time))
             .shadow(color: Theme.Eyes.innerGlow, radius: 3)

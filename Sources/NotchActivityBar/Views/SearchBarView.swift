@@ -34,7 +34,7 @@ struct SearchBarView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.tertiaryText)
-                TextField("Search", text: $text)
+                TextField("Search", text: $text, prompt: Theme.prompt("Search"))
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.primaryText)
@@ -89,7 +89,7 @@ struct SearchBarView: View {
             Button(action: onTogglePrivacyMute) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(isPrivacyMuted || cameraAccessDenied ? Theme.danger : Color(red: 0.298, green: 0.765, blue: 0.541))
+                        .fill(isPrivacyMuted || cameraAccessDenied ? Theme.danger : Theme.success)
                         .frame(width: 7, height: 7)
                     Text(isPrivacyMuted ? "Muted" : "Mic & cam on")
                         .font(.system(size: 12, weight: .medium))

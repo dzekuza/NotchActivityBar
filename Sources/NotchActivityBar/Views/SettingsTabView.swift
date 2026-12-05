@@ -198,7 +198,7 @@ struct SettingsTabView: View {
             spacing: 8
         ) {
             HStack(spacing: 8) {
-                SecureField("AIza...", text: $keyInput)
+                SecureField("Gemini API key", text: $keyInput, prompt: Theme.prompt("AIza..."))
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.primaryText)

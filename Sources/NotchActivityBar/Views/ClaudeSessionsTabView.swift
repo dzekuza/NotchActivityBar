@@ -100,7 +100,8 @@ struct ClaudeSessionsTabView: View {
     private var newAgentForm: some View {
         VStack(alignment: .leading, spacing: 8) {
             folderRow
-            TextField("What should it do?", text: $newAgentPrompt)
+            TextField("What should it do?", text: $newAgentPrompt, prompt: Theme.prompt("What should it do?"))
+                .foregroundStyle(Theme.primaryText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .focused($isPromptFocused)
@@ -268,7 +269,8 @@ private struct ClaudeOwnedAgentCard: View {
                 .background(Theme.rowHover, in: RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous))
             } else if isLive {
                 HStack(spacing: 8) {
-                    TextField("Message", text: $draft)
+                    TextField("Message", text: $draft, prompt: Theme.prompt("Message"))
+                        .foregroundStyle(Theme.primaryText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
                         .onSubmit(sendDraft)

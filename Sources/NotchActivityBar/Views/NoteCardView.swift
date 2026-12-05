@@ -32,7 +32,7 @@ struct NoteCardView: View {
                                 if showCopiedConfirmation {
                                     Text("Copied")
                                         .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(Theme.onMedia)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 4)
                                         .background(Capsule().fill(Theme.overlayChipBackground))

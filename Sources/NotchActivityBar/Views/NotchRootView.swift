@@ -93,8 +93,8 @@ struct NotchRootView: View {
 
     private var statusDotColor: Color {
         if state.isRecording { return Theme.danger }
-        if pendingAgent != nil { return Color(red: 0.353, green: 0.635, blue: 1.0) }
-        if state.toast != nil { return Color(red: 0.298, green: 0.765, blue: 0.541) }
+        if pendingAgent != nil { return Theme.info }
+        if state.toast != nil { return Theme.success }
         return Theme.amber
     }
 

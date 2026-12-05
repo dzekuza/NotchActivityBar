@@ -12,10 +12,46 @@ enum Theme {
         light: NSColor(red: 0.973, green: 0.973, blue: 0.976, alpha: 1),
         dark: NSColor(red: 0.039, green: 0.039, blue: 0.043, alpha: 1)
     )
-    static let nativeGlassTint = adaptive(
-        light: NSColor.white.withAlphaComponent(0.55),
-        dark: NSColor.black.withAlphaComponent(0.65)
+    /// Laid between native glass and content. Text contrast must not depend on
+    /// whatever window happens to be behind the panel.
+    static let glassWash = adaptive(
+        light: NSColor(white: 0.97, alpha: 0.82),
+        dark: NSColor(white: 0.07, alpha: 0.86)
     )
+    static let placeholderText = tertiaryText
+    static let success = adaptive(
+        light: NSColor(red: 0.12, green: 0.58, blue: 0.36, alpha: 1),
+        dark: NSColor(red: 0.298, green: 0.765, blue: 0.541, alpha: 1)
+    )
+    static let info = adaptive(
+        light: NSColor(red: 0.10, green: 0.42, blue: 0.85, alpha: 1),
+        dark: NSColor(red: 0.353, green: 0.635, blue: 1.0, alpha: 1)
+    )
+
+    // Content drawn on artwork, scrims and the recording gradient, which look
+    // the same in light and dark mode.
+    static let onMedia = Color.white
+    static let mediaScrim = Color.black
+    static let onMediaChipBackground = Color.black.opacity(0.28)
+    static let recordingGradient = [
+        Color(red: 0.36, green: 0.34, blue: 1.0),
+        Color(red: 0.68, green: 0.32, blue: 1.0),
+        Color(red: 1.0, green: 0.36, blue: 0.66),
+        Color(red: 1.0, green: 0.56, blue: 0.26),
+    ]
+
+    /// Black or white, whichever reads on an arbitrary colour swatch.
+    static func text(on swatch: Color?) -> Color {
+        guard let swatch, let rgb = NSColor(swatch).usingColorSpace(.sRGB) else { return primaryText }
+        let brightness = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
+        return brightness > 0.6 ? .black : .white
+    }
+
+    /// Placeholder for text fields; the system's own is unreadable on the panel.
+    static func prompt(_ text: String) -> Text {
+        Text(text).foregroundStyle(placeholderText)
+    }
+
     /// Tint and rim colors for the glass imitation used before macOS 26.
     static let panelTranslucentTint = adaptive(
         light: NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.28),
@@ -48,25 +84,25 @@ enum Theme {
         dark: NSColor(red: 0.961, green: 0.961, blue: 0.941, alpha: 1)
     )
     static let secondaryText = adaptive(
-        light: NSColor(red: 0.42, green: 0.42, blue: 0.44, alpha: 1),
-        dark: NSColor(red: 0.557, green: 0.557, blue: 0.576, alpha: 1)
+        light: NSColor.black.withAlphaComponent(0.70),
+        dark: NSColor.white.withAlphaComponent(0.80)
     )
     static let tertiaryText = adaptive(
-        light: NSColor(red: 0.58, green: 0.58, blue: 0.60, alpha: 1),
-        dark: NSColor(red: 0.42, green: 0.42, blue: 0.44, alpha: 1)
+        light: NSColor.black.withAlphaComponent(0.58),
+        dark: NSColor.white.withAlphaComponent(0.62)
     )
     static let divider = adaptive(
-        light: NSColor.black.withAlphaComponent(0.08),
-        dark: NSColor.white.withAlphaComponent(0.08)
+        light: NSColor.black.withAlphaComponent(0.12),
+        dark: NSColor.white.withAlphaComponent(0.14)
     )
     static let rowHover = adaptive(
-        light: NSColor.black.withAlphaComponent(0.05),
-        dark: NSColor.white.withAlphaComponent(0.06)
+        light: NSColor.black.withAlphaComponent(0.07),
+        dark: NSColor.white.withAlphaComponent(0.10)
     )
 
     static let cardBackground = adaptive(
-        light: NSColor.black.withAlphaComponent(0.045),
-        dark: NSColor.white.withAlphaComponent(0.06)
+        light: NSColor.black.withAlphaComponent(0.05),
+        dark: NSColor.white.withAlphaComponent(0.09)
     )
     static let activeTabBackground = adaptive(
         light: NSColor(red: 0.09, green: 0.09, blue: 0.10, alpha: 1),
@@ -77,26 +113,26 @@ enum Theme {
         dark: NSColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1)
     )
     static let inactiveTabBackground = adaptive(
-        light: NSColor.black.withAlphaComponent(0.06),
-        dark: NSColor.white.withAlphaComponent(0.08)
+        light: NSColor.black.withAlphaComponent(0.08),
+        dark: NSColor.white.withAlphaComponent(0.13)
     )
     static let inactiveTabText = adaptive(
-        light: NSColor(red: 0.35, green: 0.35, blue: 0.37, alpha: 1),
-        dark: NSColor(red: 0.72, green: 0.72, blue: 0.74, alpha: 1)
+        light: NSColor.black.withAlphaComponent(0.72),
+        dark: NSColor.white.withAlphaComponent(0.84)
     )
     static let inactiveTabCountText = adaptive(
-        light: NSColor(red: 0.55, green: 0.55, blue: 0.57, alpha: 1),
-        dark: NSColor(red: 0.46, green: 0.46, blue: 0.48, alpha: 1)
+        light: NSColor.black.withAlphaComponent(0.58),
+        dark: NSColor.white.withAlphaComponent(0.62)
     )
 
     // Hairline border drawn around cards; brightens on hover.
     static let cardBorderDefault = adaptive(
-        light: NSColor.black.withAlphaComponent(0.06),
-        dark: NSColor.white.withAlphaComponent(0.06)
+        light: NSColor.black.withAlphaComponent(0.12),
+        dark: NSColor.white.withAlphaComponent(0.16)
     )
     static let cardBorderHover = adaptive(
-        light: NSColor.black.withAlphaComponent(0.14),
-        dark: NSColor.white.withAlphaComponent(0.16)
+        light: NSColor.black.withAlphaComponent(0.24),
+        dark: NSColor.white.withAlphaComponent(0.30)
     )
 
     // Small circular buttons (delete/expand) overlaid on card artwork —
@@ -106,8 +142,8 @@ enum Theme {
 
     // Subtle button chip background used inside modals (not on artwork).
     static let overlayButtonBackground = adaptive(
-        light: NSColor.black.withAlphaComponent(0.06),
-        dark: NSColor.white.withAlphaComponent(0.06)
+        light: NSColor.black.withAlphaComponent(0.08),
+        dark: NSColor.white.withAlphaComponent(0.12)
     )
 
     // Full-panel dimming behind a modal overlay.
@@ -131,6 +167,7 @@ enum Theme {
     static let idleNotchBackground = Color.black
 
     enum Eyes {
+        static let fill = Color.white
         static let width: CGFloat = 9
         static let height: CGFloat = 13
         static let spacing: CGFloat = 14

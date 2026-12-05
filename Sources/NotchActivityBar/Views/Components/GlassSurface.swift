@@ -16,10 +16,11 @@ private struct GlassSurface<S: Shape, Outline: ShapeStyle, Fallback: View>: View
                 .background { shape.fill(Theme.panelBackground) }
                 .overlay { rim }
         } else if #available(macOS 26.0, *) {
-            // Native glass draws its own rim. The tint keeps light and dark
-            // distinct whatever is behind the panel.
+            // Native glass draws its own rim. The later background sits further
+            // back, so the wash lies on the glass and under the content.
             content
-                .background { Color.clear.glassEffect(.regular.tint(Theme.nativeGlassTint), in: shape) }
+                .background { shape.fill(Theme.glassWash) }
+                .background { Color.clear.glassEffect(.regular, in: shape) }
         } else {
             content
                 .background { fallback().clipShape(shape) }

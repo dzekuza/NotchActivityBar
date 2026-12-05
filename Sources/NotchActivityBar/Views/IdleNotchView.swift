@@ -56,7 +56,7 @@ struct IdleAccessoryPillsView: View {
     private func agentPermissionPill(agent: ClaudeOwnedAgent, toolName: String) -> some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color(red: 0.353, green: 0.635, blue: 1.0))
+                .fill(Theme.info)
                 .frame(width: 7, height: 7)
             Text("\(agent.projectName) wants to run \(toolName)")
                 .font(.system(size: 11, weight: .medium))
@@ -107,7 +107,7 @@ struct IdleAccessoryPillsView: View {
             PulsingRecordDot()
             Text("Language")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(Theme.onMedia.opacity(0.9))
 
             Menu {
                 ForEach(prompt.languages) { language in
@@ -121,10 +121,10 @@ struct IdleAccessoryPillsView: View {
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 8, weight: .bold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onMedia)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(Capsule().fill(Color.black.opacity(0.28)))
+                .background(Capsule().fill(Theme.onMediaChipBackground))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -133,7 +133,7 @@ struct IdleAccessoryPillsView: View {
             if !prompt.engineSupportsSelection {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
                     .help("Apple Speech can't transcribe this language — switch to Gemini Live in Settings.")
             }
 
@@ -142,10 +142,10 @@ struct IdleAccessoryPillsView: View {
             Button(action: onConfirmLanguage) {
                 Text("OK")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.28)))
+                    .background(Capsule().fill(Theme.onMediaChipBackground))
             }
             .buttonStyle(PillButtonStyle())
         }
@@ -162,10 +162,10 @@ struct IdleAccessoryPillsView: View {
             Button(action: onStopRecording) {
                 Text("Stop")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.28)))
+                    .background(Capsule().fill(Theme.onMediaChipBackground))
             }
             .buttonStyle(PillButtonStyle())
         }
@@ -220,8 +220,8 @@ private struct LiveTranscriptTicker: View {
                 HStack(spacing: 0) {
                     Text(displayText)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                        .foregroundStyle(Theme.onMedia)
+                        .shadow(color: Theme.mediaScrim.opacity(0.35), radius: 2, y: 1)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         // Recognised words land in bursts, and re-rendering the
@@ -274,7 +274,7 @@ private struct PillListeningIndicator: View {
         HStack(spacing: 4) {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
-                    .fill(.white)
+                    .fill(Theme.onMedia)
                     .frame(width: 4, height: 4)
                     .opacity(isAnimating ? 1 : 0.25)
                     .animation(
@@ -286,8 +286,8 @@ private struct PillListeningIndicator: View {
             }
             Text("Listening…")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                .foregroundStyle(Theme.onMedia)
+                .shadow(color: Theme.mediaScrim.opacity(0.35), radius: 2, y: 1)
         }
         .onAppear { isAnimating = true }
     }
@@ -301,17 +301,11 @@ private struct SiriGradientView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrolled = false
 
-    private let baseColors: [Color] = [
-        Color(red: 0.36, green: 0.34, blue: 1.0),
-        Color(red: 0.68, green: 0.32, blue: 1.0),
-        Color(red: 1.0, green: 0.36, blue: 0.66),
-        Color(red: 1.0, green: 0.56, blue: 0.26)
-    ]
 
     var body: some View {
         GeometryReader { proxy in
             let tileWidth = max(proxy.size.width, 1)
-            LinearGradient(colors: baseColors + baseColors, startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: Theme.recordingGradient + Theme.recordingGradient, startPoint: .leading, endPoint: .trailing)
                 .frame(width: tileWidth * 2, height: proxy.size.height)
                 .offset(x: scrolled ? -tileWidth : 0)
                 .onAppear {

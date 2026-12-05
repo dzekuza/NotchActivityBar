@@ -185,7 +185,7 @@ private struct CompressedImageCardView: View {
                     }
 
                     LinearGradient(
-                        colors: [.black.opacity(0.72), .clear],
+                        colors: [Theme.mediaScrim.opacity(0.72), .clear],
                         startPoint: .bottom,
                         endPoint: .top
                     )
@@ -225,14 +225,14 @@ private struct CompressedImageCardView: View {
                 ProgressView().controlSize(.mini)
                 Text("Compressing…")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
             }
         case .done(_, let compressedBytes):
             let before = ByteCountFormatter.string(fromByteCount: item.originalBytes, countStyle: .file)
             let after = ByteCountFormatter.string(fromByteCount: compressedBytes, countStyle: .file)
             Text("\(before) → \(after)")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onMedia)
                 .lineLimit(1)
         case .failed(let message):
             Text(message)
