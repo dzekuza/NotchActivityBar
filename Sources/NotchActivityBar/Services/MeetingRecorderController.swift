@@ -65,7 +65,7 @@ final class MeetingRecorderController {
     private let languagePromptTimeout: TimeInterval = 12
 
     private var lastLiveRefresh = Date.distantPast
-    private var lastLiveWordCount = 0
+    private var lastLiveTranscript = ""
     private let liveRefreshInterval: TimeInterval = 0.5
 
     /// How much of the tail the live card formats. It only shows the last few
@@ -155,7 +155,7 @@ final class MeetingRecorderController {
         activeTranscriber?.disconnect()
         carriedOverTranscript = ""
         liveSegments = []
-        lastLiveWordCount = 0
+        lastLiveTranscript = ""
         lastLiveRefresh = .distantPast
         speakerTimeline.reset()
 
@@ -202,7 +202,7 @@ final class MeetingRecorderController {
         carriedOverTranscript = ""
         liveSegments = []
         lastLiveRefresh = .distantPast
-        lastLiveWordCount = 0
+        lastLiveTranscript = ""
         speakerTimeline.reset()
         let transcriber = makeTranscriber()
         activeTranscriber = transcriber
@@ -337,11 +337,14 @@ final class MeetingRecorderController {
     private func refreshLiveSegments() {
         let words = activeTranscriber?.timedWords ?? []
         let now = Date()
-        guard words.count != lastLiveWordCount,
+        // Compared by text, not word count: Gemini Live reports no timed words,
+        // and counting them left its live transcript stuck on "Listening…".
+        let transcript = activeTranscriber?.transcript ?? ""
+        guard transcript != lastLiveTranscript,
               now.timeIntervalSince(lastLiveRefresh) >= liveRefreshInterval
         else { return }
         lastLiveRefresh = now
-        lastLiveWordCount = words.count
+        lastLiveTranscript = transcript
 
         guard !words.isEmpty, carriedOverTranscript.isEmpty else {
             liveSegments = MeetingTranscriptFormatter.unattributedSegments(

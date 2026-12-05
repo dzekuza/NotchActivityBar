@@ -34,6 +34,10 @@ final class StatusItemController {
 
         menu.addItem(.separator())
 
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
         loginItem.target = self
         loginItem.action = #selector(toggleLaunchAtLogin)
         loginItem.state = LoginItemManager.isEnabled ? .on : .off
@@ -72,6 +76,10 @@ final class StatusItemController {
             alert.alertStyle = .warning
             alert.runModal()
         }
+    }
+
+    @objc private func openSettings() {
+        panelController.openSettings()
     }
 
     @objc private func checkForUpdates() {

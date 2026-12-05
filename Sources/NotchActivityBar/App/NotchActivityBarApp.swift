@@ -8,5 +8,10 @@ struct NotchActivityBarApp: App {
         Settings {
             EmptyView()
         }
+        // Settings live in `SettingsWindowController`; without this, ⌘, would
+        // open the empty scene above.
+        .commands {
+            CommandGroup(replacing: .appSettings) {}
+        }
     }
 }

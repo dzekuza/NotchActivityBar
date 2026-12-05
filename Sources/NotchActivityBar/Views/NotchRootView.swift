@@ -42,6 +42,13 @@ final class NotchViewState {
     var toast: NotchToast?
     var isRecording = false
     var liveTranscript = ""
+
+    /// The closed notch grows a transcript row under the eyes while recording.
+    var recordingStripHeight: CGFloat { isRecording ? Theme.recordingStripHeight : 0 }
+    var closedWidth: CGFloat {
+        isRecording ? max(idleGeometry.width, Theme.recordingPillWidth) : idleGeometry.width
+    }
+    var closedHeight: CGFloat { idleGeometry.height + recordingStripHeight }
     var languagePrompt: LanguagePrompt?
     var selectedTab: AppTab = .clipboard
     var expandedContentHeight: CGFloat = Theme.expandedMaxHeight
@@ -72,6 +79,7 @@ struct NotchRootView: View {
     let imageCompressorController: ImageCompressorController
     let claudeSessionsController: ClaudeSessionsController
     let onCheckForUpdates: () -> Void
+    let onOpenSettings: () -> Void
     let onStopRecording: () -> Void
     let onSelectLanguage: (String) -> Void
     let onConfirmLanguage: () -> Void
@@ -99,14 +107,14 @@ struct NotchRootView: View {
     }
 
     private var activeWidth: CGFloat {
-        state.isExpanded ? Theme.expandedOuterWidth : state.idleGeometry.width
+        state.isExpanded ? Theme.expandedOuterWidth : state.closedWidth
     }
 
     private var activeHeight: CGFloat {
         if state.isExpanded {
             return min(max(state.expandedContentHeight, state.idleGeometry.height), state.expandedMaxHeight)
         }
-        return state.idleGeometry.height
+        return state.closedHeight
     }
 
     private var activeBottomRadius: CGFloat {
@@ -134,6 +142,7 @@ struct NotchRootView: View {
                         claudeSessionsController: claudeSessionsController,
                         notchState: state,
                         onCheckForUpdates: onCheckForUpdates,
+                        onOpenSettings: onOpenSettings,
                         selectedTab: $state.selectedTab,
                         onHeightChange: { height in
                             state.expandedContentHeight = height
@@ -141,9 +150,16 @@ struct NotchRootView: View {
                     )
                     .transition(.opacity)
                 } else {
-                    idleNotchContent
-                        .frame(width: state.idleGeometry.width, height: state.idleGeometry.height)
-                        .transition(.opacity)
+                    VStack(spacing: 0) {
+                        idleNotchContent
+                            .frame(width: state.idleGeometry.width, height: state.idleGeometry.height)
+                        if state.isRecording {
+                            RecordingStripView(transcript: state.liveTranscript, onStop: onStopRecording)
+                                .frame(width: state.closedWidth)
+                                .transition(.opacity)
+                        }
+                    }
+                    .transition(.opacity)
                 }
             }
             .frame(width: activeWidth, height: activeHeight, alignment: .top)
@@ -180,11 +196,8 @@ struct NotchRootView: View {
 
             if !state.isExpanded {
                 IdleAccessoryPillsView(
-                    pillHeight: state.idleGeometry.height,
+                    pillHeight: state.closedHeight,
                     toast: state.toast,
-                    isRecording: state.isRecording,
-                    liveTranscript: state.liveTranscript,
-                    onStopRecording: onStopRecording,
                     languagePrompt: state.languagePrompt,
                     onSelectLanguage: onSelectLanguage,
                     onConfirmLanguage: onConfirmLanguage,
@@ -216,7 +229,7 @@ struct NotchRootView: View {
     }
 
     private var showsStatusDot: Bool {
-        state.isRecording || pendingAgent != nil || state.toast != nil
+        pendingAgent != nil || state.toast != nil
     }
 
     @ViewBuilder

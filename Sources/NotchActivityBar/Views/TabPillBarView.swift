@@ -3,18 +3,15 @@ import SwiftUI
 struct TabPillBarView: View {
     @Binding var selection: AppTab
     let counts: [AppTab: Int]
+    let onOpenSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var mainTabs: [AppTab] {
-        AppTab.allCases.filter { $0 != .settings }
-    }
 
     var body: some View {
         HStack(spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    ForEach(mainTabs) { tab in
+                    ForEach(AppTab.allCases) { tab in
                         let isSelected = selection == tab
                         Button {
                             selection = tab
@@ -50,24 +47,11 @@ struct TabPillBarView: View {
                 }
             }
 
-            let isSettingsSelected = selection == .settings
-            Button {
-                selection = .settings
-            } label: {
+            Button(action: onOpenSettings) {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(isSettingsSelected ? Theme.primaryText : Theme.inactiveTabText)
+                    .foregroundStyle(Theme.inactiveTabText)
                     .frame(width: 30, height: 30)
-                    .background(
-                        isSettingsSelected ? Theme.inactiveTabBackground : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                    .overlay {
-                        if isSettingsSelected {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(Theme.cardBorderHover, lineWidth: 1)
-                        }
-                    }
             }
             .buttonStyle(IconCircleButtonStyle())
             .help("Settings")

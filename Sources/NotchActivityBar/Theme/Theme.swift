@@ -33,6 +33,7 @@ enum Theme {
     static let onMedia = Color.white
     static let mediaScrim = Color.black
     static let onMediaChipBackground = Color.black.opacity(0.28)
+    static let onNotchChipBackground = Color.white.opacity(0.18)
     static let recordingGradient = [
         Color(red: 0.36, green: 0.34, blue: 1.0),
         Color(red: 0.68, green: 0.32, blue: 1.0),
@@ -46,6 +47,23 @@ enum Theme {
         let brightness = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
         return brightness > 0.6 ? .black : .white
     }
+
+    // Settings window surfaces.
+    static let windowBackground = adaptive(
+        light: NSColor(white: 1.0, alpha: 1),
+        dark: NSColor(white: 0.11, alpha: 1)
+    )
+    static let windowSidebarBackground = adaptive(
+        light: NSColor(white: 0.965, alpha: 1),
+        dark: NSColor(white: 0.085, alpha: 1)
+    )
+    static let windowGroupBackground = adaptive(
+        light: NSColor(white: 0.965, alpha: 1),
+        dark: NSColor(white: 0.155, alpha: 1)
+    )
+    static let settingsWindowSize = CGSize(width: 780, height: 560)
+    static let settingsSidebarWidth: CGFloat = 210
+    static let settingsControlWidth: CGFloat = 230
 
     /// Placeholder for text fields; the system's own is unreadable on the panel.
     static func prompt(_ text: String) -> Text {
@@ -180,7 +198,7 @@ enum Theme {
     static let toastExtraHeight: CGFloat = 32
     static let toastGap: CGFloat = 6
     static let toastPillHeight: CGFloat = 30
-    static let recordingPillHeight: CGFloat = 32
+    static let recordingStripHeight: CGFloat = 30
 
     /// The language prompt needs a menu and a button side by side, so it is
     /// both taller than a toast and wider than the notch it hangs under.

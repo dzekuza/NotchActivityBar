@@ -66,7 +66,7 @@ struct GlassDropdownPicker<SelectionValue: Hashable, OptionLabel: View>: View {
                     .strokeBorder(isHovering ? Theme.cardBorderHover : Theme.cardBorderDefault, lineWidth: 1)
             }
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(PillButtonStyle(pressedScale: 0.985))
         .onHover { isHovering = $0 }

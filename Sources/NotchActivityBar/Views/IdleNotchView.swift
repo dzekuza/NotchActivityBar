@@ -13,13 +13,10 @@ struct LanguagePrompt: Equatable {
     }
 }
 
-/// Accessory pills rendered below the idle notch (toast, language chooser, or live recording banner).
+/// Accessory pills rendered below the idle notch (toast, language chooser, or agent permission).
 struct IdleAccessoryPillsView: View {
     var pillHeight: CGFloat = Theme.idleHeight
     var toast: NotchToast?
-    var isRecording: Bool = false
-    var liveTranscript: String = ""
-    var onStopRecording: () -> Void = {}
     var languagePrompt: LanguagePrompt?
     var onSelectLanguage: (String) -> Void = { _ in }
     var onConfirmLanguage: () -> Void = {}
@@ -33,10 +30,6 @@ struct IdleAccessoryPillsView: View {
             // need to act on before the meeting is lost to the wrong language.
             if toast == nil, let languagePrompt {
                 languagePill(languagePrompt)
-                    .padding(.top, pillHeight + Theme.toastGap)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if toast == nil, isRecording {
-                recordingPill
                     .padding(.top, pillHeight + Theme.toastGap)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             } else if toast == nil, let pendingAgent, let permission = pendingAgent.pendingPermission {
@@ -153,120 +146,11 @@ struct IdleAccessoryPillsView: View {
         .frame(width: Theme.languagePromptWidth, height: Theme.languagePillHeight)
         .background(SiriGradientView().clipShape(Capsule()))
     }
-
-    private var recordingPill: some View {
-        HStack(spacing: 8) {
-            PulsingRecordDot()
-            LiveTranscriptTicker(text: liveTranscript)
-
-            Button(action: onStopRecording) {
-                Text("Stop")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.onMedia)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.onMediaChipBackground))
-            }
-            .buttonStyle(PillButtonStyle())
-        }
-        .padding(.horizontal, 12)
-        .frame(width: Theme.recordingPillWidth, height: Theme.recordingPillHeight)
-        .background(SiriGradientView().clipShape(Capsule()))
-    }
-}
-
-/// The live transcript as a one-line ticker that keeps the newest words in
-/// view, sliding older text off to the left.
-///
-/// Truncating with an ellipsis showed the *oldest* words and hid everything
-/// being said, which is backwards for a live transcript — so this pins the
-/// scroll to the trailing edge instead. Only the tail of the transcript is
-/// rendered: by the end of a long meeting the full string is many thousands of
-/// characters, and laying all of it out twice a second to look at the last few
-/// words is wasted work.
-private struct LiveTranscriptTicker: View {
-    let text: String
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let tailCharacterLimit = 220
-    private static let tailID = "transcript-tail"
-
-    private var trimmedText: String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var displayText: String {
-        let trimmed = trimmedText
-        guard trimmed.count > Self.tailCharacterLimit else { return trimmed }
-        return String(trimmed.suffix(Self.tailCharacterLimit))
-    }
-
-    var body: some View {
-        // Before the first words land there is nothing to ticker, and a static
-        // "Recording…" made a live pill look frozen — the pulsing dots say the
-        // recogniser is listening rather than stuck.
-        if trimmedText.isEmpty {
-            PillListeningIndicator()
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            ticker
-        }
-    }
-
-    private var ticker: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    Text(displayText)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.onMedia)
-                        .shadow(color: Theme.mediaScrim.opacity(0.35), radius: 2, y: 1)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        // Recognised words land in bursts, and re-rendering the
-                        // string outright made them pop in. Cross-fading the
-                        // change lets the new tail arrive with the scroll that
-                        // brings it into view instead of ahead of it.
-                        .contentTransition(.opacity)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: displayText)
-                    // Anchor to scroll to; scrolling to the text itself would
-                    // align its leading edge and show the start, not the end.
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .id(Self.tailID)
-                }
-            }
-            .scrollDisabled(true)
-            .onChange(of: displayText, initial: true) { _, _ in
-                guard !reduceMotion else {
-                    proxy.scrollTo(Self.tailID, anchor: .trailing)
-                    return
-                }
-                withAnimation(.easeOut(duration: 0.25)) {
-                    proxy.scrollTo(Self.tailID, anchor: .trailing)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Fades text out as it leaves rather than clipping it mid-glyph.
-        .mask(
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.08),
-                    .init(color: .black, location: 1),
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-        )
-    }
 }
 
 /// The pill's counterpart to `TranscribingIndicatorView`: same pulsing dots,
 /// tuned for white-on-gradient rather than the panel's palette.
-private struct PillListeningIndicator: View {
+struct PillListeningIndicator: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isAnimating = false
 
@@ -319,7 +203,7 @@ private struct SiriGradientView: View {
     }
 }
 
-private struct PulsingRecordDot: View {
+struct PulsingRecordDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dimmed = false
 

@@ -17,6 +17,8 @@ final class NotchPanelController {
 
     private let panel: NotchPanel
     private let viewState = NotchViewState()
+    private let settingsWindow = SettingsWindowController()
+    private let onCheckForUpdates: () -> Void
     private var collapseTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var idleSleepTask: Task<Void, Never>?
@@ -32,6 +34,7 @@ final class NotchPanelController {
     private var reduceMotionEnabled: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     init(onCheckForUpdates: @escaping () -> Void) {
+        self.onCheckForUpdates = onCheckForUpdates
         panel = NotchPanel(
             contentRect: NSRect(x: 0, y: 0, width: Theme.expandedOuterWidth, height: Theme.expandedMaxHeight),
             hasShadow: false
@@ -46,14 +49,8 @@ final class NotchPanelController {
             notesController: notesController,
             imageCompressorController: imageCompressorController,
             claudeSessionsController: claudeSessionsController,
-            onCheckForUpdates: { [weak self] in
-                // The notch panel sits at `.statusBar` level (always on top),
-                // so Sparkle's update window would otherwise render behind it.
-                // Collapse the panel and bring the app forward first.
-                self?.dismissExpandedPanel()
-                NSApp.activate(ignoringOtherApps: true)
-                onCheckForUpdates()
-            },
+            onCheckForUpdates: { [weak self] in self?.checkForUpdates() },
+            onOpenSettings: { [weak self] in self?.openSettings() },
             onStopRecording: { [weak self] in self?.meetingRecorderController.toggleManually() },
             onSelectLanguage: { [weak self] code in
                 guard let self else { return }
@@ -86,13 +83,37 @@ final class NotchPanelController {
             self?.setLanguagePromptActive(active)
         }
         meetingRecorderController.onLiveTranscriptChange = { [weak self] in
-            guard let self, self.viewState.isRecording, self.viewState.languagePrompt == nil else { return }
+            guard let self, self.viewState.isRecording else { return }
             self.viewState.liveTranscript = self.meetingRecorderController.activeTranscriber?.transcript ?? ""
         }
     }
 
     private func applyAppearance() {
         panel.appearance = viewState.appearance.nsAppearance
+        settingsWindow.appearance = viewState.appearance.nsAppearance
+    }
+
+    func openSettings() {
+        dismissExpandedPanel()
+        settingsWindow.show { onClose in
+            SettingsView(
+                aiSettings: meetingRecorderController.aiSettings,
+                apiKeyStore: meetingRecorderController.apiKeyStore,
+                permissions: meetingRecorderController.permissions,
+                compressionSettings: imageCompressorController.settings,
+                notchState: viewState,
+                onCheckForUpdates: { [weak self] in self?.checkForUpdates() },
+                onClose: onClose
+            )
+        }
+    }
+
+    private func checkForUpdates() {
+        // The notch panel sits at `.statusBar` level (always on top), so
+        // Sparkle's update window would otherwise render behind it.
+        dismissExpandedPanel()
+        NSApp.activate(ignoringOtherApps: true)
+        onCheckForUpdates()
     }
 
     private func setLanguagePromptActive(_ active: Bool) {
@@ -215,7 +236,7 @@ final class NotchPanelController {
 
         let location = NSEvent.mouseLocation
         let overIdlePill = idlePillFrame.contains(location)
-        let overAccessory = !viewState.isExpanded && (accessoryPillFrame?.contains(location) ?? false)
+        let overAccessory = !viewState.isExpanded && accessoryFrames.contains { $0.contains(location) }
         let overExpanded = viewState.isExpanded && expandedVisibleFrame.contains(location)
 
         if overIdlePill || overExpanded {
@@ -270,34 +291,32 @@ final class NotchPanelController {
         )
     }
 
-    private var accessoryPillFrame: NSRect? {
+    /// Clickable areas under the eyes. They take clicks without opening the
+    /// panel, which would swallow the button being aimed at.
+    private var accessoryFrames: [NSRect] {
         let frame = panel.frame
-        let topOffset = viewState.idleGeometry.height + Theme.toastGap
-        let width: CGFloat
-        let height: CGFloat
-
-        if viewState.toast != nil {
-            width = viewState.idleGeometry.width
-            height = Theme.toastPillHeight
-        } else if viewState.languagePrompt != nil {
-            width = Theme.languagePromptWidth
-            height = Theme.languagePillHeight
-        } else if viewState.isRecording {
-            width = Theme.recordingPillWidth
-            height = Theme.recordingPillHeight
-        } else if claudeSessionsController.ownedAgents.contains(where: { $0.pendingPermission != nil }) {
-            width = Theme.recordingPillWidth
-            height = Theme.languagePillHeight
-        } else {
-            return nil
+        func centered(width: CGFloat, top: CGFloat, height: CGFloat) -> NSRect {
+            NSRect(x: frame.midX - width / 2, y: frame.maxY - top - height, width: width, height: height)
         }
 
-        return NSRect(
-            x: frame.midX - width / 2,
-            y: frame.maxY - topOffset - height,
-            width: width,
-            height: height
-        )
+        var frames: [NSRect] = []
+        if viewState.isRecording {
+            frames.append(centered(
+                width: viewState.closedWidth,
+                top: viewState.idleGeometry.height,
+                height: viewState.recordingStripHeight
+            ))
+        }
+
+        let pillTop = viewState.closedHeight + Theme.toastGap
+        if viewState.toast != nil {
+            frames.append(centered(width: viewState.idleGeometry.width, top: pillTop, height: Theme.toastPillHeight))
+        } else if viewState.languagePrompt != nil {
+            frames.append(centered(width: Theme.languagePromptWidth, top: pillTop, height: Theme.languagePillHeight))
+        } else if claudeSessionsController.ownedAgents.contains(where: { $0.pendingPermission != nil }) {
+            frames.append(centered(width: Theme.recordingPillWidth, top: pillTop, height: Theme.languagePillHeight))
+        }
+        return frames
     }
 
     private var expandedVisibleFrame: NSRect {

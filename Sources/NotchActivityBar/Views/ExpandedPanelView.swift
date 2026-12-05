@@ -17,6 +17,7 @@ struct ExpandedPanelView: View {
     let claudeSessionsController: ClaudeSessionsController
     let notchState: NotchViewState
     let onCheckForUpdates: () -> Void
+    let onOpenSettings: () -> Void
     @Binding var selectedTab: AppTab
     var onHeightChange: (CGFloat) -> Void = { _ in }
 
@@ -46,7 +47,7 @@ struct ExpandedPanelView: View {
                 .notes: notesController.notes.count,
                 .compress: imageCompressorController.items.count,
                 .claudeSessions: claudeSessionsController.ownedAgents.count,
-            ])
+            ], onOpenSettings: onOpenSettings)
             content
                 .frame(width: Theme.expandedWidth)
                 // The tab swap itself stays atomic (see `TabPillBarView`) so
@@ -235,15 +236,6 @@ struct ExpandedPanelView: View {
             CompressTabView(controller: imageCompressorController, searchText: searchText)
         case .claudeSessions:
             ClaudeSessionsTabView(controller: claudeSessionsController, searchText: searchText)
-        case .settings:
-            SettingsTabView(
-                aiSettings: meetingRecorderController.aiSettings,
-                apiKeyStore: meetingRecorderController.apiKeyStore,
-                permissions: meetingRecorderController.permissions,
-                compressionSettings: imageCompressorController.settings,
-                notchState: notchState,
-                onCheckForUpdates: onCheckForUpdates
-            )
         }
     }
 
@@ -266,7 +258,7 @@ struct ExpandedPanelView: View {
             notesController.clear()
         case .compress:
             imageCompressorController.clear()
-        case .screenshots, .meetings, .settings, .claudeSessions:
+        case .screenshots, .meetings, .claudeSessions:
             break
         }
     }
