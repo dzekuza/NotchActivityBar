@@ -66,6 +66,7 @@ final class MeetingRecorderController {
 
     private var lastLiveRefresh = Date.distantPast
     private var lastLiveTranscript = ""
+    private var lastSegmentedTranscript = ""
     private let liveRefreshInterval: TimeInterval = 0.5
 
     /// How much of the tail the live card formats. It only shows the last few
@@ -156,6 +157,7 @@ final class MeetingRecorderController {
         carriedOverTranscript = ""
         liveSegments = []
         lastLiveTranscript = ""
+        lastSegmentedTranscript = ""
         lastLiveRefresh = .distantPast
         speakerTimeline.reset()
 
@@ -203,6 +205,7 @@ final class MeetingRecorderController {
         liveSegments = []
         lastLiveRefresh = .distantPast
         lastLiveTranscript = ""
+        lastSegmentedTranscript = ""
         speakerTimeline.reset()
         let transcriber = makeTranscriber()
         activeTranscriber = transcriber
@@ -335,27 +338,31 @@ final class MeetingRecorderController {
     }
 
     private func refreshLiveSegments() {
-        let words = activeTranscriber?.timedWords ?? []
-        let now = Date()
-        // Compared by text, not word count: Gemini Live reports no timed words,
-        // and counting them left its live transcript stuck on "Listening…".
+        // The notch follows the speaker word by word, so it hears of every
+        // change; rebuilding the speaker view is costlier and stays throttled.
+        // Compared by text: Gemini Live reports no timed words.
         let transcript = activeTranscriber?.transcript ?? ""
-        guard transcript != lastLiveTranscript,
+        if transcript != lastLiveTranscript {
+            lastLiveTranscript = transcript
+            onLiveTranscriptChange?()
+        }
+
+        let now = Date()
+        guard transcript != lastSegmentedTranscript,
               now.timeIntervalSince(lastLiveRefresh) >= liveRefreshInterval
         else { return }
         lastLiveRefresh = now
-        lastLiveTranscript = transcript
+        lastSegmentedTranscript = transcript
+        let words = activeTranscriber?.timedWords ?? []
 
         guard !words.isEmpty, carriedOverTranscript.isEmpty else {
             liveSegments = MeetingTranscriptFormatter.unattributedSegments(
-                from: carriedOverTranscript + (activeTranscriber?.transcript ?? "")
+                from: carriedOverTranscript + transcript
             )
-            onLiveTranscriptChange?()
             return
         }
         let tail = words.suffix(liveSegmentWordWindow)
         liveSegments = MeetingTranscriptFormatter.segments(from: Array(tail), timeline: speakerTimeline)
-        onLiveTranscriptChange?()
     }
 
     private func makeTranscriber() -> any LiveTranscriber {

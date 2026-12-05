@@ -4,21 +4,20 @@ import Observation
 /// Streams 16kHz mono PCM audio to Gemini's Live (BidiGenerateContent) API over
 /// a WebSocket and accumulates the input-audio transcript as it comes back.
 ///
-/// Notes on the wire format (checked against docs current as of Aug 2026 —
-/// this is a preview API and field names/models have shifted before, see the
-/// old `git log` entry for this file):
-/// - `responseModalities` MUST be `["AUDIO"]`. Sending `["TEXT"]` alone makes
-///   the server close the connection with an "Invalid Argument" error — that
-///   was the bug that broke the original integration. We never play the
-///   returned audio; we only read `serverContent.inputTranscription`.
-/// - Audio-only Live sessions are capped ~15 min without extra config, so we
-///   enable `contextWindowCompression` (sliding window) and
-///   `sessionResumption`, and transparently reconnect using the resumption
-///   handle on `GoAway`/socket failure so a full meeting isn't cut short.
+/// Notes on the wire format (preview API; field names and models have shifted
+/// before):
+/// - The dedicated transcription model takes `responseModalities: ["TEXT"]`,
+///   sends `interimInputTranscription` while the speaker is talking and
+///   `inputTranscription` once a segment is final. Its sessions end after
+///   about 10 minutes, so a long-lived session that closes is reopened.
+/// - The conversational fallback MUST use `["AUDIO"]` (`["TEXT"]` closes the
+///   connection with "Invalid Argument"). We never play the returned audio. It
+///   needs `contextWindowCompression` and `sessionResumption` for long meetings.
 @MainActor
 @Observable
 final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
-    private(set) var transcript = ""
+    var transcript: String { accumulator.text }
+    private var accumulator = LiveTranscriptAccumulator()
     private(set) var isConnected = false
     private(set) var lastError: String? {
         didSet {
@@ -32,7 +31,7 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
     var logRawFrames = false
 
     private let apiKey: String
-    private let model: String
+    private var model = GeminiLiveModel.transcribe
     private let languageCode: String
 
     private var webSocketTask: URLSessionWebSocketTask?
@@ -41,19 +40,18 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
     private var isReconnecting = false
     private var shouldStayConnected = false
 
-    /// Whether this connection attempt has ever received *any* server
-    /// message — proof the setup message was accepted. If every attempt
-    /// dies before this happens, the server is rejecting our setup (bad
-    /// model/config/key), not hitting a transient network blip, so we stop
-    /// retrying and surface the error instead of looping silently forever.
+    /// A connection that dies young was most likely refused (bad
+    /// model/config/key); one that lived longer hit a session limit or a
+    /// network blip and is simply reopened.
+    private var socketOpenedAt = Date.distantPast
     private var hasReceivedServerMessage = false
     private var consecutiveFailedAttempts = 0
+    private static let healthySessionAge: TimeInterval = 60
     private static let maxConsecutiveFailedAttempts = 3
 
-    init(apiKey: String, languageCode: String = "", model: String = "models/gemini-3.1-flash-live-preview") {
+    init(apiKey: String, languageCode: String = "") {
         self.apiKey = apiKey
         self.languageCode = languageCode
-        self.model = model
     }
 
     func connect() {
@@ -70,7 +68,7 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
     }
 
     func resetTranscript() {
-        transcript = ""
+        accumulator = LiveTranscriptAccumulator()
     }
 
     func send(pcmChunk: Data) {
@@ -93,13 +91,14 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
         }
 
         hasReceivedServerMessage = false
+        socketOpenedAt = Date()
         let session = URLSession(configuration: .default)
         urlSession = session
         let task = session.webSocketTask(with: url)
         webSocketTask = task
         task.resume()
 
-        NSLog("GeminiLiveTranscriber: opening socket, model=\(model), attempt=\(consecutiveFailedAttempts + 1)")
+        NSLog("GeminiLiveTranscriber: opening socket, model=\(model.rawValue), attempt=\(consecutiveFailedAttempts + 1)")
         sendSetup()
         receiveNext()
         isConnected = true
@@ -108,7 +107,19 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
 
     private func sendSetup() {
         guard let webSocketTask else { return }
+        let setupBody = model == .transcribe ? transcriptionSetup() : conversationalSetup()
+        sendJSON(["setup": setupBody], over: webSocketTask)
+    }
 
+    private func transcriptionSetup() -> [String: Any] {
+        [
+            "model": model.rawValue,
+            "generationConfig": ["responseModalities": ["TEXT"]],
+            "inputAudioTranscription": ["languageCodes": languageCode.isEmpty ? [] : [languageCode]],
+        ]
+    }
+
+    private func conversationalSetup() -> [String: Any] {
         var instruction = "You are a silent transcription engine for a live call. Do not respond conversationally, do not summarize, do not answer questions asked in the audio — only transcribe what is said, verbatim, as it happens."
         if !languageCode.isEmpty {
             instruction += " The speaker is primarily speaking \(languageCode) — transcribe in that language rather than translating."
@@ -120,7 +131,7 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
         }
 
         var setupBody: [String: Any] = [
-            "model": model,
+            "model": model.rawValue,
             "generationConfig": generationConfig,
             "inputAudioTranscription": [String: Any](),
             "contextWindowCompression": ["slidingWindow": [String: Any]()],
@@ -132,8 +143,7 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
         if let resumptionHandle {
             setupBody["sessionResumption"] = ["handle": resumptionHandle]
         }
-
-        sendJSON(["setup": setupBody], over: webSocketTask)
+        return setupBody
     }
 
     private func sendJSON(_ object: [String: Any], over task: URLSessionWebSocketTask) {
@@ -158,12 +168,13 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
                 let closeCode = webSocketTask.closeCode
                 let closeReason = webSocketTask.closeReason.flatMap { String(data: $0, encoding: .utf8) }
                 Task { @MainActor in
+                    guard self.webSocketTask === webSocketTask else { return }
                     self.handleSocketFailure(error.localizedDescription, closeCode: closeCode, closeReason: closeReason)
                 }
             case .success(let message):
                 Task { @MainActor in
+                    guard self.webSocketTask === webSocketTask else { return }
                     self.hasReceivedServerMessage = true
-                    self.consecutiveFailedAttempts = 0
                     self.handle(message: message)
                     self.receiveNext()
                 }
@@ -178,24 +189,39 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
         guard shouldStayConnected else { return }
 
         NSLog("GeminiLiveTranscriber: socket failure — \(description); closeCode=\(closeCode.rawValue) closeReason=\(closeReason ?? "nil"); everConnected=\(hasReceivedServerMessage); attempt=\(consecutiveFailedAttempts)")
+        // The next session starts a new segment, so this guess is final.
+        accumulator.settleInterim()
+
+        if hasReceivedServerMessage, Date().timeIntervalSince(socketOpenedAt) >= Self.healthySessionAge {
+            consecutiveFailedAttempts = 0
+            reconnect()
+            return
+        }
 
         // An explicit close reason means the server told us exactly what was
-        // wrong with our request (bad field, invalid argument, etc.) — that
-        // will fail identically on every retry, so stop immediately instead
-        // of looping. A close with no reason (dropped connection, DNS
-        // hiccup, etc.) is worth a few retries since it may be transient.
+        // wrong with our request, which will fail identically on every retry.
         if let closeReason, !closeReason.isEmpty {
-            shouldStayConnected = false
-            lastError = "Gemini Live rejected the connection: \(closeReason)"
+            giveUpOnModel("Gemini Live rejected the connection: \(closeReason)")
             return
         }
 
         consecutiveFailedAttempts += 1
         if consecutiveFailedAttempts >= Self.maxConsecutiveFailedAttempts {
-            shouldStayConnected = false
-            lastError = "Gemini Live never accepted the connection (closeCode=\(closeCode.rawValue)) — check the API key and model access at aistudio.google.com."
+            giveUpOnModel("Gemini Live never accepted the connection (closeCode=\(closeCode.rawValue)) — check the API key and model access at aistudio.google.com.")
             return
         }
+        reconnect()
+    }
+
+    private func giveUpOnModel(_ reason: String) {
+        guard let fallback = model.fallback else {
+            shouldStayConnected = false
+            lastError = reason
+            return
+        }
+        NSLog("GeminiLiveTranscriber: \(model.rawValue) unavailable (\(reason)) — trying \(fallback.rawValue)")
+        model = fallback
+        consecutiveFailedAttempts = 0
         reconnect()
     }
 
@@ -225,7 +251,11 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
 
         if let error = json["error"] as? [String: Any], let message = error["message"] as? String {
-            lastError = message
+            webSocketTask?.cancel(with: .goingAway, reason: nil)
+            webSocketTask = nil
+            urlSession = nil
+            isConnected = false
+            giveUpOnModel(message)
             return
         }
 
@@ -245,9 +275,22 @@ final class GeminiLiveTranscriber: NSObject, LiveTranscriber {
 
         guard let serverContent = json["serverContent"] as? [String: Any] else { return }
 
-        if let inputTranscription = serverContent["inputTranscription"] as? [String: Any],
-           let text = inputTranscription["text"] as? String, !text.isEmpty {
-            transcript += text
+        if let text = Self.text(of: "inputTranscription", in: serverContent) {
+            if model == .transcribe {
+                accumulator.appendSegment(text)
+            } else {
+                accumulator.appendDelta(text)
+            }
         }
+        if let guess = Self.text(of: "interimInputTranscription", in: serverContent) {
+            accumulator.updateInterim(guess)
+        }
+    }
+
+    private static func text(of key: String, in content: [String: Any]) -> String? {
+        guard let transcription = content[key] as? [String: Any],
+              let text = transcription["text"] as? String, !text.isEmpty
+        else { return nil }
+        return text
     }
 }

@@ -1,33 +1,35 @@
 import SwiftUI
 
-/// One line of live transcript running right to left: new words enter at the
-/// trailing edge and push older ones out past the leading edge.
+/// One line of live transcript running right to left: each new word fades in at
+/// the trailing edge and pushes older ones out past the leading edge.
 struct TranscriptMarquee: View {
     let text: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let window = Self.window(of: text)
+        let words = TranscriptWord.latest(in: text)
 
-        if window.text.isEmpty {
+        if words.isEmpty {
             PillListeningIndicator()
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: 16)
+                .frame(height: 18)
                 .overlay(alignment: .trailing) {
-                    Text(window.text)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.onMedia)
-                        .lineLimit(1)
-                        .fixedSize()
-                        // A new window is a new view, so dropping old words
-                        // doesn't animate as the line sliding backwards.
-                        .id(window.start)
-                        .transition(.identity)
-                        .animation(reduceMotion ? nil : .linear(duration: 0.5), value: window.text)
+                    HStack(spacing: 3) {
+                        ForEach(words) { word in
+                            Text(word.text)
+                                .contentTransition(.opacity)
+                                .transition(WordAppearTransition())
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.onMedia)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: words)
                 }
                 .clipped()
                 .mask(
@@ -41,16 +43,17 @@ struct TranscriptMarquee: View {
                         endPoint: .trailing
                     )
                 )
+                .accessibilityElement()
+                .accessibilityLabel(words.map(\.text).joined(separator: " "))
         }
     }
+}
 
-    /// The tail of the transcript worth laying out. Its start moves in steps of
-    /// 100 characters, so between steps the text only ever grows at the end.
-    static func window(of transcript: String) -> (start: Int, text: String) {
-        let line = transcript
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-        let start = max(line.count - 200, 0) / 100 * 100
-        return (start, String(line.dropFirst(start)))
+private struct WordAppearTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .blur(radius: phase.isIdentity ? 0 : 4)
+            .offset(y: phase.isIdentity ? 0 : 5)
     }
 }
