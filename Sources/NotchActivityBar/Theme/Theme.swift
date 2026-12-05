@@ -28,19 +28,11 @@ enum Theme {
         dark: NSColor(red: 0.353, green: 0.635, blue: 1.0, alpha: 1)
     )
 
-    // Content drawn on artwork, scrims and the recording gradient, which look
+    // Content drawn on artwork, scrims and the black notch, which look
     // the same in light and dark mode.
     static let onMedia = Color.white
     static let mediaScrim = Color.black
-    static let onMediaChipBackground = Color.black.opacity(0.28)
     static let onNotchChipBackground = Color.white.opacity(0.18)
-    static let recordingGradient = [
-        Color(red: 0.36, green: 0.34, blue: 1.0),
-        Color(red: 0.68, green: 0.32, blue: 1.0),
-        Color(red: 1.0, green: 0.36, blue: 0.66),
-        Color(red: 1.0, green: 0.56, blue: 0.26),
-    ]
-
     /// Black or white, whichever reads on an arbitrary colour swatch.
     static func text(on swatch: Color?) -> Color {
         guard let swatch, let rgb = NSColor(swatch).usingColorSpace(.sRGB) else { return primaryText }
@@ -195,18 +187,22 @@ enum Theme {
         static let innerGlow = Color(red: 0.47, green: 0.75, blue: 1.0).opacity(0.75)
         static let outerGlow = Color(red: 0.31, green: 0.55, blue: 1.0).opacity(0.45)
     }
+    /// Colours of the click ripple drawn into screen recordings.
+    enum ClickRipple {
+        static var ring: CGColor { CGColor(srgbRed: 0.20, green: 0.52, blue: 1.0, alpha: 1) }
+        static var halo: CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.75) }
+        static var fill: CGColor { CGColor(srgbRed: 0.20, green: 0.52, blue: 1.0, alpha: 0.28) }
+    }
+
     static let toastExtraHeight: CGFloat = 32
     static let toastGap: CGFloat = 6
     static let toastPillHeight: CGFloat = 30
     static let recordingStripHeight: CGFloat = 30
 
-    /// The language prompt needs a menu and a button side by side, so it is
-    /// both taller than a toast and wider than the notch it hangs under.
-    /// Wide enough for a few seconds of speech to be readable as it scrolls.
-    static let recordingPillWidth: CGFloat = 340
-
-    static let languagePillHeight: CGFloat = 34
-    static let languagePromptWidth: CGFloat = 360
+    /// Wide enough for a few seconds of speech beside the language switch and Stop.
+    static let recordingPillWidth: CGFloat = 380
+    /// The agent permission pill under the notch.
+    static let accessoryPillHeight: CGFloat = 34
     static let toastDuration: Double = 1.8
     static let fallbackMenuBarHeight: CGFloat = 24
     static let expandedWidth: CGFloat = 680

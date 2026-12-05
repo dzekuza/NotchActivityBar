@@ -1,15 +1,21 @@
 import SwiftUI
 
 /// The row the closed notch grows below the eyes while recording: the live
-/// transcript as a marquee, and a Stop button.
+/// transcript as a marquee, the language switch and a Stop button.
 struct RecordingStripView: View {
     let transcript: String
+    let language: RecordingLanguage?
+    let onSelectLanguage: (String) -> Void
     let onStop: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             PulsingRecordDot()
             TranscriptMarquee(text: transcript)
+
+            if let language {
+                RecordingLanguageMenu(language: language, onSelect: onSelectLanguage)
+            }
 
             Button(action: onStop) {
                 Text("Stop")

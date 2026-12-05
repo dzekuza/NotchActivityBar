@@ -15,6 +15,8 @@ struct ExpandedPanelView: View {
     let notesController: NotesController
     let imageCompressorController: ImageCompressorController
     let claudeSessionsController: ClaudeSessionsController
+    let screenRecordingController: ScreenRecordingController
+    let onRecordScreen: (ScreenRecordingTarget) -> Void
     let notchState: NotchViewState
     let onCheckForUpdates: () -> Void
     let onOpenSettings: () -> Void
@@ -43,6 +45,7 @@ struct ExpandedPanelView: View {
             TabPillBarView(selection: $selectedTab, counts: [
                 .clipboard: clipboardMonitor.items.count,
                 .screenshots: screenshotMonitor.items.count,
+                .screenRecording: screenRecordingController.recordings.count,
                 .meetings: meetingRecorderController.pastSessions.count,
                 .notes: notesController.notes.count,
                 .compress: imageCompressorController.items.count,
@@ -204,6 +207,8 @@ struct ExpandedPanelView: View {
                     }
                 )
             }
+        case .screenRecording:
+            ScreenRecordTabView(controller: screenRecordingController, searchText: searchText, onRecord: onRecordScreen)
         case .meetings:
             MeetingsTabView(
                 controller: meetingRecorderController,
@@ -258,7 +263,7 @@ struct ExpandedPanelView: View {
             notesController.clear()
         case .compress:
             imageCompressorController.clear()
-        case .screenshots, .meetings, .claudeSessions:
+        case .screenshots, .screenRecording, .meetings, .claudeSessions:
             break
         }
     }

@@ -26,6 +26,20 @@ final class AudioDeviceManager {
 
     private let userDefaultsKey = "NotchActivityBar_SelectedInputDeviceID"
 
+    /// The persistent identifier capture APIs want; `nil` means the system default.
+    var selectedDeviceUID: String? {
+        guard let selectedDeviceID else { return nil }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var uid: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(selectedDeviceID, &address, 0, nil, &size, &uid) == noErr else { return nil }
+        return uid?.takeRetainedValue() as String?
+    }
+
     init() {
         if let savedID = UserDefaults.standard.object(forKey: userDefaultsKey) as? Int {
             self.selectedDeviceID = AudioDeviceID(savedID)

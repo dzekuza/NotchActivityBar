@@ -14,6 +14,7 @@ struct ScreenshotCardView: View {
     var body: some View {
         ActivityCardShell(
             isHovering: isHovering,
+            fileDrag: FileDrag(url: item.url, preview: item.thumbnail),
             deleteLabel: "Delete screenshot",
             onTap: { NSWorkspace.shared.open(item.url) },
             onDelete: onDelete,
@@ -67,15 +68,6 @@ struct ScreenshotCardView: View {
             }
         )
         .animation(Theme.Motion.springInteractive(reduceMotion: reduceMotion), value: didCopy)
-        .draggable(item.url) {
-            if let thumbnail = item.thumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: Theme.cardWidth, height: Theme.cardImageHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous))
-            }
-        }
     }
 
     /// Puts the picture itself on the pasteboard, with the file reference

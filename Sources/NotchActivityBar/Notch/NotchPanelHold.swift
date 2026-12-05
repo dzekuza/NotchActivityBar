@@ -19,6 +19,9 @@ enum NotchPanelHold {
     /// without the monitor being allowed to act on it.
     static var onRelease: (() -> Void)?
 
+    /// Lets a drag that started inside the panel report that the pointer moved.
+    static var onDragMoved: (() -> Void)?
+
     static var isHeld: Bool { holdCount > 0 }
 
     static func acquire() {

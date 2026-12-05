@@ -1,38 +1,15 @@
 import SwiftUI
 
-/// The language chooser shown under the notch as a recording begins.
-struct LanguagePrompt: Equatable {
-    var languages: [MeetingLanguage]
-    var selectedCode: String
-    var engineSupportsSelection: Bool
-
-    static func == (lhs: LanguagePrompt, rhs: LanguagePrompt) -> Bool {
-        lhs.selectedCode == rhs.selectedCode
-            && lhs.engineSupportsSelection == rhs.engineSupportsSelection
-            && lhs.languages == rhs.languages
-    }
-}
-
-/// Accessory pills rendered below the idle notch (toast, language chooser, or agent permission).
+/// Accessory pills rendered below the idle notch (toast or agent permission).
 struct IdleAccessoryPillsView: View {
     var pillHeight: CGFloat = Theme.idleHeight
     var toast: NotchToast?
-    var languagePrompt: LanguagePrompt?
-    var onSelectLanguage: (String) -> Void = { _ in }
-    var onConfirmLanguage: () -> Void = {}
     var pendingAgent: ClaudeOwnedAgent?
     var onRespondAgentPermission: (ClaudeOwnedAgent, Bool) -> Void = { _, _ in }
 
     var body: some View {
         ZStack(alignment: .top) {
-            // The language prompt outranks the recording banner: it is only up
-            // for the opening seconds, and it is the one thing the user may
-            // need to act on before the meeting is lost to the wrong language.
-            if toast == nil, let languagePrompt {
-                languagePill(languagePrompt)
-                    .padding(.top, pillHeight + Theme.toastGap)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if toast == nil, let pendingAgent, let permission = pendingAgent.pendingPermission {
+            if toast == nil, let pendingAgent, let permission = pendingAgent.pendingPermission {
                 agentPermissionPill(agent: pendingAgent, toolName: permission.toolName)
                     .padding(.top, pillHeight + Theme.toastGap)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -76,7 +53,7 @@ struct IdleAccessoryPillsView: View {
                 .background(Capsule().fill(Theme.activeTabBackground))
         }
         .padding(.horizontal, 12)
-        .frame(width: Theme.recordingPillWidth, height: Theme.languagePillHeight)
+        .frame(width: Theme.recordingPillWidth, height: Theme.accessoryPillHeight)
         .glassPill()
     }
 
@@ -93,58 +70,6 @@ struct IdleAccessoryPillsView: View {
         .padding(.horizontal, 14)
         .frame(height: Theme.toastPillHeight)
         .glassPill()
-    }
-
-    private func languagePill(_ prompt: LanguagePrompt) -> some View {
-        HStack(spacing: 8) {
-            PulsingRecordDot()
-            Text("Language")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Theme.onMedia.opacity(0.9))
-
-            Menu {
-                ForEach(prompt.languages) { language in
-                    Button(language.displayName) { onSelectLanguage(language.code) }
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Text(MeetingLanguageCatalog.displayName(for: prompt.selectedCode))
-                        .font(.system(size: 11, weight: .semibold))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                }
-                .foregroundStyle(Theme.onMedia)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Theme.onMediaChipBackground))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-
-            if !prompt.engineSupportsSelection {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.onMedia)
-                    .help("Apple Speech can't transcribe this language — switch to Gemini Live in Settings.")
-            }
-
-            Spacer(minLength: 0)
-
-            Button(action: onConfirmLanguage) {
-                Text("OK")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.onMedia)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.onMediaChipBackground))
-            }
-            .buttonStyle(PillButtonStyle())
-        }
-        .padding(.horizontal, 12)
-        .frame(width: Theme.languagePromptWidth, height: Theme.languagePillHeight)
-        .background(SiriGradientView().clipShape(Capsule()))
     }
 }
 
@@ -174,32 +99,6 @@ struct PillListeningIndicator: View {
                 .shadow(color: Theme.mediaScrim.opacity(0.35), radius: 2, y: 1)
         }
         .onAppear { isAnimating = true }
-    }
-}
-
-/// A continuously flowing, Apple-Intelligence-style multicolor gradient used
-/// as the recording extension's background. Two back-to-back copies of the
-/// same color sequence are translated by exactly one tile width per loop, so
-/// the wraparound is seamless.
-private struct SiriGradientView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scrolled = false
-
-
-    var body: some View {
-        GeometryReader { proxy in
-            let tileWidth = max(proxy.size.width, 1)
-            LinearGradient(colors: Theme.recordingGradient + Theme.recordingGradient, startPoint: .leading, endPoint: .trailing)
-                .frame(width: tileWidth * 2, height: proxy.size.height)
-                .offset(x: scrolled ? -tileWidth : 0)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
-                        scrolled = true
-                    }
-                }
-        }
-        .clipped()
     }
 }
 

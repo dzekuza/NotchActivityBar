@@ -42,14 +42,18 @@ final class NotchViewState {
     var toast: NotchToast?
     var isRecording = false
     var liveTranscript = ""
+    var screenRecordingStartedAt: Date?
 
-    /// The closed notch grows a transcript row under the eyes while recording.
-    var recordingStripHeight: CGFloat { isRecording ? Theme.recordingStripHeight : 0 }
+    /// The closed notch grows a row under the eyes for each running recording.
+    var recordingStripHeight: CGFloat {
+        let rows = (isRecording ? 1 : 0) + (screenRecordingStartedAt == nil ? 0 : 1)
+        return CGFloat(rows) * Theme.recordingStripHeight
+    }
     var closedWidth: CGFloat {
-        isRecording ? max(idleGeometry.width, Theme.recordingPillWidth) : idleGeometry.width
+        recordingStripHeight > 0 ? max(idleGeometry.width, Theme.recordingPillWidth) : idleGeometry.width
     }
     var closedHeight: CGFloat { idleGeometry.height + recordingStripHeight }
-    var languagePrompt: LanguagePrompt?
+    var recordingLanguage: RecordingLanguage?
     var selectedTab: AppTab = .clipboard
     var expandedContentHeight: CGFloat = Theme.expandedMaxHeight
 
@@ -78,11 +82,12 @@ struct NotchRootView: View {
     let notesController: NotesController
     let imageCompressorController: ImageCompressorController
     let claudeSessionsController: ClaudeSessionsController
+    let screenRecordingController: ScreenRecordingController
+    let onRecordScreen: (ScreenRecordingTarget) -> Void
     let onCheckForUpdates: () -> Void
     let onOpenSettings: () -> Void
     let onStopRecording: () -> Void
     let onSelectLanguage: (String) -> Void
-    let onConfirmLanguage: () -> Void
 
     @State private var launchAtLogin = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,7 +97,7 @@ struct NotchRootView: View {
     }
 
     private var notchyMood: NotchyMood {
-        if state.isRecording { return .recording }
+        if state.isRecording || state.screenRecordingStartedAt != nil { return .recording }
         if pendingAgent != nil { return .agentWaiting }
         if state.isHoveringIdle { return .hoverLooking }
         if state.isAsleep { return .asleep }
@@ -140,6 +145,8 @@ struct NotchRootView: View {
                         notesController: notesController,
                         imageCompressorController: imageCompressorController,
                         claudeSessionsController: claudeSessionsController,
+                        screenRecordingController: screenRecordingController,
+                        onRecordScreen: onRecordScreen,
                         notchState: state,
                         onCheckForUpdates: onCheckForUpdates,
                         onOpenSettings: onOpenSettings,
@@ -153,8 +160,18 @@ struct NotchRootView: View {
                     VStack(spacing: 0) {
                         idleNotchContent
                             .frame(width: state.idleGeometry.width, height: state.idleGeometry.height)
+                        if let startedAt = state.screenRecordingStartedAt {
+                            ScreenRecordingStripView(startedAt: startedAt, onStop: screenRecordingController.stop)
+                                .frame(width: state.closedWidth)
+                                .transition(.opacity)
+                        }
                         if state.isRecording {
-                            RecordingStripView(transcript: state.liveTranscript, onStop: onStopRecording)
+                            RecordingStripView(
+                                transcript: state.liveTranscript,
+                                language: state.recordingLanguage,
+                                onSelectLanguage: onSelectLanguage,
+                                onStop: onStopRecording
+                            )
                                 .frame(width: state.closedWidth)
                                 .transition(.opacity)
                         }
@@ -198,9 +215,6 @@ struct NotchRootView: View {
                 IdleAccessoryPillsView(
                     pillHeight: state.closedHeight,
                     toast: state.toast,
-                    languagePrompt: state.languagePrompt,
-                    onSelectLanguage: onSelectLanguage,
-                    onConfirmLanguage: onConfirmLanguage,
                     pendingAgent: pendingAgent,
                     onRespondAgentPermission: { agent, allow in
                         claudeSessionsController.respondToPermission(agent, allow: allow)
@@ -214,7 +228,7 @@ struct NotchRootView: View {
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.expandedContentHeight)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.toast)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.isRecording)
-        .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.languagePrompt)
+        .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.screenRecordingStartedAt)
         .onAppear { launchAtLogin = LoginItemManager.isEnabled }
         .onChange(of: meetingRecorderController.isRecording) { _, isRecording in
             if isRecording {
@@ -249,7 +263,7 @@ struct NotchRootView: View {
                 .padding(.top, state.idleGeometry.cameraInset)
         } else {
             statusDot
-                .opacity(state.toast == nil && !state.isRecording ? 1 : 0)
+                .opacity(state.toast == nil && state.recordingStripHeight == 0 ? 1 : 0)
         }
     }
 

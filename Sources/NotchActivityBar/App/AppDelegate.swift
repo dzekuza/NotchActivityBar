@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let panelController else { return .terminateNow }
 
         Task { @MainActor in
+            await panelController.screenRecordingController.stopAndWait()
             await panelController.meetingRecorderController.stopAndWaitForPersistence()
             panelController.privacyGuardController.setMuted(false)
             panelController.claudeSessionsController.stop()

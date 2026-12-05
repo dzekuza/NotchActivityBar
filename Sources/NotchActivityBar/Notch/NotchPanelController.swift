@@ -14,6 +14,7 @@ final class NotchPanelController {
     let imageCompressorController = ImageCompressorController()
     lazy var meetingRecorderController = MeetingRecorderController()
     let claudeSessionsController = ClaudeSessionsController()
+    let screenRecordingController = ScreenRecordingController()
 
     private let panel: NotchPanel
     private let viewState = NotchViewState()
@@ -49,18 +50,18 @@ final class NotchPanelController {
             notesController: notesController,
             imageCompressorController: imageCompressorController,
             claudeSessionsController: claudeSessionsController,
+            screenRecordingController: screenRecordingController,
+            onRecordScreen: { [weak self] target in
+                self?.dismissExpandedPanel()
+                self?.screenRecordingController.record(target)
+            },
             onCheckForUpdates: { [weak self] in self?.checkForUpdates() },
             onOpenSettings: { [weak self] in self?.openSettings() },
             onStopRecording: { [weak self] in self?.meetingRecorderController.toggleManually() },
             onSelectLanguage: { [weak self] code in
                 guard let self else { return }
                 self.meetingRecorderController.changeLanguage(to: code)
-                self.setLanguagePromptActive(false)
-            },
-            onConfirmLanguage: { [weak self] in
-                guard let self else { return }
-                self.meetingRecorderController.confirmLanguage()
-                self.setLanguagePromptActive(false)
+                self.updateRecordingLanguage()
             }
         )
         panel.contentView = NSHostingView(rootView: rootView)
@@ -76,11 +77,16 @@ final class NotchPanelController {
             guard let self else { return }
             self.resetIdleSleepTimer()
             self.viewState.isRecording = recording
+            self.updateRecordingLanguage()
             self.viewState.liveTranscript = self.meetingRecorderController.activeTranscriber?.transcript ?? ""
         }
-        meetingRecorderController.onLanguagePromptChange = { [weak self] active in
-            self?.resetIdleSleepTimer()
-            self?.setLanguagePromptActive(active)
+        screenRecordingController.onPhaseChange = { [weak self] in
+            guard let self else { return }
+            self.resetIdleSleepTimer()
+            self.viewState.screenRecordingStartedAt = self.screenRecordingController.recordingStartedAt
+        }
+        screenRecordingController.onVoiceCaptureChange = { [weak self] active in
+            self?.meetingRecorderController.isAutoStartSuppressed = active
         }
         meetingRecorderController.onLiveTranscriptChange = { [weak self] in
             guard let self, self.viewState.isRecording else { return }
@@ -116,19 +122,18 @@ final class NotchPanelController {
         onCheckForUpdates()
     }
 
-    private func setLanguagePromptActive(_ active: Bool) {
-        if active {
-            viewState.languagePrompt = LanguagePrompt(
-                languages: meetingRecorderController.languageOptions,
-                selectedCode: meetingRecorderController.selectedLanguageCode,
+    private func updateRecordingLanguage() {
+        let recorder = meetingRecorderController
+        viewState.recordingLanguage = recorder.isRecording
+            ? RecordingLanguage(
+                languages: recorder.languageOptions,
+                selectedCode: recorder.selectedLanguageCode,
                 engineSupportsSelection: MeetingLanguageCatalog.isSupported(
-                    meetingRecorderController.selectedLanguageCode,
-                    by: meetingRecorderController.aiSettings.engine
+                    recorder.selectedLanguageCode,
+                    by: recorder.aiSettings.engine
                 )
             )
-        } else {
-            viewState.languagePrompt = nil
-        }
+            : nil
     }
 
     func start() {
@@ -211,6 +216,8 @@ final class NotchPanelController {
         NotchPanelHold.onRelease = { [weak self] in
             Task { @MainActor in self?.handleHoldRelease() }
         }
+
+        NotchPanelHold.onDragMoved = { [weak self] in self?.updateHoverState(isDragging: false) }
 
         let handler: (NSEvent) -> Void = { [weak self] event in
             guard let self else { return }
@@ -300,7 +307,7 @@ final class NotchPanelController {
         }
 
         var frames: [NSRect] = []
-        if viewState.isRecording {
+        if viewState.recordingStripHeight > 0 {
             frames.append(centered(
                 width: viewState.closedWidth,
                 top: viewState.idleGeometry.height,
@@ -311,10 +318,8 @@ final class NotchPanelController {
         let pillTop = viewState.closedHeight + Theme.toastGap
         if viewState.toast != nil {
             frames.append(centered(width: viewState.idleGeometry.width, top: pillTop, height: Theme.toastPillHeight))
-        } else if viewState.languagePrompt != nil {
-            frames.append(centered(width: Theme.languagePromptWidth, top: pillTop, height: Theme.languagePillHeight))
         } else if claudeSessionsController.ownedAgents.contains(where: { $0.pendingPermission != nil }) {
-            frames.append(centered(width: Theme.recordingPillWidth, top: pillTop, height: Theme.languagePillHeight))
+            frames.append(centered(width: Theme.recordingPillWidth, top: pillTop, height: Theme.accessoryPillHeight))
         }
         return frames
     }

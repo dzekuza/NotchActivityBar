@@ -5,6 +5,7 @@ import SwiftUI
 /// pointer-down press scale, and top-trailing delete chip.
 struct ActivityCardShell<Artwork: View, Footer: View, TopLeadingOverlay: View, TopTrailingExtras: View>: View {
     let isHovering: Bool
+    var fileDrag: FileDrag?
     let deleteLabel: String
     let onTap: () -> Void
     let onDelete: () -> Void
@@ -18,6 +19,7 @@ struct ActivityCardShell<Artwork: View, Footer: View, TopLeadingOverlay: View, T
 
     init(
         isHovering: Bool,
+        fileDrag: FileDrag? = nil,
         deleteLabel: String,
         onTap: @escaping () -> Void,
         onDelete: @escaping () -> Void,
@@ -28,6 +30,7 @@ struct ActivityCardShell<Artwork: View, Footer: View, TopLeadingOverlay: View, T
         @ViewBuilder topTrailingExtras: @escaping () -> TopTrailingExtras = { EmptyView() }
     ) {
         self.isHovering = isHovering
+        self.fileDrag = fileDrag
         self.deleteLabel = deleteLabel
         self.onTap = onTap
         self.onDelete = onDelete
@@ -63,6 +66,12 @@ struct ActivityCardShell<Artwork: View, Footer: View, TopLeadingOverlay: View, T
             }
         }
         .buttonStyle(CardPressButtonStyle(isHovering: isHovering))
+        // Under the corner chips, so those stay clickable.
+        .overlay {
+            if let fileDrag {
+                FileDragArea(file: fileDrag, onClick: onTap)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if isHovering {
                 HStack(spacing: 4) {
