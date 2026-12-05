@@ -118,6 +118,7 @@ enum Theme {
 
     static let idleWidth: CGFloat = 200
     static let idleHeight: CGFloat = 34
+    static let companionHeight: CGFloat = 28
     static let toastExtraHeight: CGFloat = 32
     static let toastGap: CGFloat = 6
     static let toastPillHeight: CGFloat = 30

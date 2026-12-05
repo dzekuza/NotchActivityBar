@@ -66,6 +66,7 @@ final class NotchPanelController {
             }
         )
         panel.contentView = NSHostingView(rootView: rootView)
+        viewState.onNotchSizeChange = { [weak self] in self?.positionPanel() }
 
         positionPanel()
 
@@ -287,7 +288,7 @@ final class NotchPanelController {
 
     private var expandedVisibleFrame: NSRect {
         let frame = panel.frame
-        let height = min(max(viewState.expandedContentHeight, viewState.idleGeometry.height), Theme.expandedMaxHeight)
+        let height = min(max(viewState.expandedContentHeight, viewState.idleGeometry.height), viewState.expandedMaxHeight)
         return NSRect(
             x: frame.midX - Theme.expandedWidth / 2,
             y: frame.maxY - height,
@@ -308,15 +309,17 @@ final class NotchPanelController {
 
     private func positionPanel() {
         guard isEnabled, let screen = mainScreen else { return }
-        let geometry = NotchGeometry.resolve(for: screen)
+        let geometry = NotchGeometry.resolve(for: screen, size: viewState.notchSize)
         viewState.idleGeometry = geometry
-        viewState.idleCornerRadius = geometry.hasPhysicalNotch ? 14 : min(10, geometry.height / 2)
+        viewState.idleCornerRadius = geometry.hasPhysicalNotch
+            ? 14 * viewState.notchSize.scale
+            : min(10 * viewState.notchSize.scale, geometry.height / 2)
 
         let frame = NSRect(
             x: screen.frame.midX - Theme.expandedWidth / 2,
-            y: screen.frame.maxY - Theme.expandedMaxHeight,
+            y: screen.frame.maxY - viewState.expandedMaxHeight,
             width: Theme.expandedWidth,
-            height: Theme.expandedMaxHeight
+            height: viewState.expandedMaxHeight
         )
         panel.setFrame(frame, display: true)
     }

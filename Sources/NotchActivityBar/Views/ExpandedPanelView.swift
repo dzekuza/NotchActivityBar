@@ -66,6 +66,9 @@ struct ExpandedPanelView: View {
             persistentLiveBanner
         }
         .frame(width: Theme.expandedWidth)
+        // Keep the top row out from behind the camera housing. Applied before
+        // measuring so the panel grows by the same amount.
+        .padding(.top, notchState.idleGeometry.cameraInset)
         // Measure the stack's *natural* height so the enclosing `NotchRootView`
         // can morph its `NotchShape` to match.
         .background {
@@ -79,6 +82,7 @@ struct ExpandedPanelView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay {
             modalOverlay
+                .padding(.top, notchState.idleGeometry.cameraInset)
         }
         .animation(Theme.Motion.springSnappy(reduceMotion: reduceMotion), value: activeModal)
     }

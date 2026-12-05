@@ -36,7 +36,7 @@ struct NotchyCompanionView: View {
                         .offset(x: 24, y: -2)
                 }
             }
-            .frame(width: trackWidth, height: 28, alignment: .leading)
+            .frame(width: trackWidth, height: Theme.companionHeight, alignment: .leading)
         }
     }
 

@@ -18,6 +18,8 @@ struct SettingsTabView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                notchSizeSection
+                Divider()
                 companionSection
                 Divider()
                 permissionsSection
@@ -44,6 +46,33 @@ struct SettingsTabView: View {
     }
 
     // MARK: - Sections
+
+    private var notchSizeSection: some View {
+        SettingsSection(
+            title: "Notch Size",
+            subtitle: "Size of the collapsed notch bar at the top of the screen."
+        ) {
+            HStack(spacing: 6) {
+                ForEach(NotchSize.allCases) { size in
+                    let isSelected = notchState.notchSize == size
+                    Button {
+                        notchState.notchSize = size
+                    } label: {
+                        Text(size.label)
+                            .font(Theme.Typography.pillLabel)
+                            .foregroundStyle(isSelected ? Theme.activeTabText : Theme.inactiveTabText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule().fill(isSelected ? Theme.activeTabBackground : Theme.inactiveTabBackground)
+                            )
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
 
     private var companionSection: some View {
         VStack(alignment: .leading, spacing: 4) {

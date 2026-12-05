@@ -6,14 +6,26 @@ import SwiftUI
 final class NotchViewState {
     private static let companionEnabledKey = "notchCompanion.enabled"
 
+    private static let notchSizeKey = "notch.size"
+
     var isExpanded = false
     var isHoveringIdle = false
     var isAsleep = false
     var showCompanion: Bool {
         didSet { UserDefaults.standard.set(showCompanion, forKey: Self.companionEnabledKey) }
     }
+    var notchSize: NotchSize {
+        didSet {
+            UserDefaults.standard.set(notchSize.rawValue, forKey: Self.notchSizeKey)
+            onNotchSizeChange?()
+        }
+    }
+    @ObservationIgnored var onNotchSizeChange: (() -> Void)?
     var idleGeometry = NotchGeometry(width: Theme.idleWidth, height: Theme.idleHeight, hasPhysicalNotch: false)
     var idleCornerRadius: CGFloat = 14
+    /// Grows by the camera strip so the padding below it doesn't eat into the
+    /// height budget of the tabs.
+    var expandedMaxHeight: CGFloat { Theme.expandedMaxHeight + idleGeometry.cameraInset }
     var toast: NotchToast?
     var isRecording = false
     var liveTranscript = ""
@@ -22,6 +34,7 @@ final class NotchViewState {
     var expandedContentHeight: CGFloat = Theme.expandedMaxHeight
 
     init() {
+        notchSize = NotchSize(rawValue: UserDefaults.standard.double(forKey: Self.notchSizeKey)) ?? .regular
         if UserDefaults.standard.object(forKey: Self.companionEnabledKey) == nil {
             showCompanion = true
         } else {
@@ -77,7 +90,7 @@ struct NotchRootView: View {
 
     private var activeHeight: CGFloat {
         if state.isExpanded {
-            return min(max(state.expandedContentHeight, state.idleGeometry.height), Theme.expandedMaxHeight)
+            return min(max(state.expandedContentHeight, state.idleGeometry.height), state.expandedMaxHeight)
         }
         return state.idleGeometry.height
     }
@@ -112,6 +125,8 @@ struct NotchRootView: View {
                     .transition(.opacity)
                 } else {
                     idleNotchContent
+                        .frame(width: idleContentWidth, height: state.idleGeometry.height / idleContentScale)
+                        .scaleEffect(idleContentScale)
                         .frame(width: state.idleGeometry.width, height: state.idleGeometry.height)
                         .transition(.opacity)
                 }
@@ -172,7 +187,7 @@ struct NotchRootView: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
         }
-        .frame(width: Theme.expandedWidth, height: Theme.expandedMaxHeight, alignment: .top)
+        .frame(width: Theme.expandedWidth, height: state.expandedMaxHeight, alignment: .top)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.isExpanded)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.expandedContentHeight)
         .animation(Theme.Motion.springDefault(reduceMotion: reduceMotion), value: state.toast)
@@ -191,13 +206,23 @@ struct NotchRootView: View {
         }
     }
 
+    /// Grows the pill's contents with the chosen size, but never past what fits
+    /// the pill's height (a menu bar is shorter than the companion).
+    private var idleContentScale: CGFloat {
+        min(state.notchSize.scale, state.idleGeometry.height / Theme.companionHeight)
+    }
+
+    private var idleContentWidth: CGFloat {
+        state.idleGeometry.width / idleContentScale
+    }
+
     @ViewBuilder
     private var idleNotchContent: some View {
         if state.showCompanion {
             HStack(spacing: 0) {
                 NotchyCompanionView(
                     mood: notchyMood,
-                    trackWidth: max(state.idleGeometry.width - 42, 40)
+                    trackWidth: max(idleContentWidth - 42, 40)
                 )
                 .padding(.leading, 14)
 

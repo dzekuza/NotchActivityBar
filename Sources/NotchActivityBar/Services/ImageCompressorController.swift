@@ -328,17 +328,28 @@ final class ImageCompressorController {
         targetExtension: String,
         overwrite: Bool
     ) -> URL {
-        let folder = sourceURL.deletingLastPathComponent()
-        let stem = sourceURL.deletingPathExtension().lastPathComponent
-        if overwrite {
-            return folder.appendingPathComponent("\(stem).\(targetExtension)")
+        // Overwriting in the same format must return the source URL itself. A rebuilt
+        // path can differ as a URL (`.PNG` vs `.png`, `;` encoding) while naming the
+        // same file on disk, and the "remove the old original" step would then delete
+        // the compressed result.
+        let sourceFormat = resolveFormat(sourceExtension: sourceURL.pathExtension, requested: .same)
+        let targetFormat = resolveFormat(sourceExtension: targetExtension, requested: .same)
+        let isKnownSource = ["jpg", "jpeg", "png", "heic", "heif", "webp"]
+            .contains(sourceURL.pathExtension.lowercased())
+        if overwrite && isKnownSource && sourceFormat == targetFormat {
+            return sourceURL
         }
 
+        let folder = sourceURL.deletingLastPathComponent()
+        let stem = sourceURL.deletingPathExtension().lastPathComponent
+        let baseName = overwrite ? stem : "\(stem)-compressed"
+
+        // Never clobber a different file that already has the output name.
         let fm = FileManager.default
-        var candidate = folder.appendingPathComponent("\(stem)-compressed.\(targetExtension)")
+        var candidate = folder.appendingPathComponent("\(baseName).\(targetExtension)")
         var counter = 2
         while fm.fileExists(atPath: candidate.path) {
-            candidate = folder.appendingPathComponent("\(stem)-compressed-\(counter).\(targetExtension)")
+            candidate = folder.appendingPathComponent("\(baseName)-\(counter).\(targetExtension)")
             counter += 1
         }
         return candidate
