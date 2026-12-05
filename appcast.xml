@@ -3,6 +3,15 @@
     <channel>
         <title>NotchActivityBar</title>
         <item>
+            <title>1.7.0</title>
+            <pubDate>Sat, 05 Dec 2026 18:31:02 +0200</pubDate>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/dzekuza/NotchActivityBar/releases/download/v1.7.0/NotchActivityBar.dmg" length="2525017" type="application/octet-stream" sparkle:edSignature="OVRX/h1+S0JKysQVkrEZCE8AYxFYofPV7JR0HN+92l7IsJ2DvJ7OjyHm/Us1L+hz92YBaiQ/BYkzQCfrcfDGAw=="/>
+        </item>
+        <item>
             <title>1.6.3</title>
             <pubDate>Sat, 05 Dec 2026 18:17:54 +0200</pubDate>
             <sparkle:version>27</sparkle:version>
@@ -19,15 +28,6 @@
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/dzekuza/NotchActivityBar/releases/download/v1.6.2/NotchActivityBar.dmg" length="2409602" type="application/octet-stream" sparkle:edSignature="J2Y/xCWnB8xrYDg86UoK5V1V57vnuimY+zdpzbj295EbP1Sg3k3aB0M+sMu/8x7kehN6QADIq0ku95N/AzdqBg=="/>
-        </item>
-        <item>
-            <title>1.6.1</title>
-            <pubDate>Sat, 05 Dec 2026 17:47:40 +0200</pubDate>
-            <sparkle:version>25</sparkle:version>
-            <sparkle:shortVersionString>1.6.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/dzekuza/NotchActivityBar/releases/download/v1.6.1/NotchActivityBar.dmg" length="2388897" type="application/octet-stream" sparkle:edSignature="y9NkLzMRlybvtzthyT8/SbD5y1hpTAgV0feb7En5/q3rfBr6KqZFeWhAD+DvUw17jbU0QaSHUbZ/MFiJbIwFAA=="/>
         </item>
     </channel>
 </rss>
