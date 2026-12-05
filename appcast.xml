@@ -3,6 +3,15 @@
     <channel>
         <title>NotchActivityBar</title>
         <item>
+            <title>1.6.0</title>
+            <pubDate>Sat, 05 Dec 2026 17:43:36 +0200</pubDate>
+            <sparkle:version>24</sparkle:version>
+            <sparkle:shortVersionString>1.6.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/dzekuza/NotchActivityBar/releases/download/v1.6.0/NotchActivityBar.dmg" length="2381898" type="application/octet-stream" sparkle:edSignature="8uWFfaYP4jka5lDe3SLun3bv5FWu2kC6MGcQxpi8lVhjrC5lbkj1m4Ys/WfXHV8VDKIZAJhJOvh/5it307F6Aw=="/>
+        </item>
+        <item>
             <title>1.5.0</title>
             <pubDate>Sat, 05 Dec 2026 17:24:10 +0200</pubDate>
             <sparkle:version>23</sparkle:version>
@@ -19,15 +28,6 @@
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/dzekuza/NotchActivityBar/releases/download/v1.4.1/NotchActivityBar.dmg" length="2362965" type="application/octet-stream" sparkle:edSignature="bjSPdAqsMRWO7PTPli8SLmxicOO3EVP9pUhvowcqDR4nJRifONMwjFOcbaqA+jCHLlhX+JzNOLFXgILe8yAQAA=="/>
-        </item>
-        <item>
-            <title>1.4.0</title>
-            <pubDate>Fri, 04 Dec 2026 23:33:58 +0200</pubDate>
-            <sparkle:version>21</sparkle:version>
-            <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/dzekuza/NotchActivityBar/releases/download/v1.4.0/NotchActivityBar.dmg" length="2364373" type="application/octet-stream"/>
         </item>
     </channel>
 </rss>
